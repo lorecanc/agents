@@ -5,7 +5,7 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
-This command runs under the pipeline-orchestrator Vibe agent (the translated primary agent). If this session already runs it, execute the brief below directly. Otherwise tell the user to start Vibe with `vibe --agent pipeline-orchestrator` (or switch a live session with `/agent pipeline-orchestrator`) and re-run the command, or, if the user prefers to continue here, spawn the translated specialists yourself with the native `agents.spawn` tool and evaluate their reports. The $request placeholder below is the text the user typed after the /skill invocation.
+When the current agent is `pipeline-orchestrator`, follow its profile instructions directly. Otherwise load the workflow `pipeline:workflow-orchestrator` with `skill.read` and apply it in the current main agent. To use the profile's tool restrictions, select `/agent pipeline-orchestrator` or start with `vibe --agent pipeline-orchestrator`. The text after the skill invocation is $request.
 
 Task (pipeline setup): optionally draft the repository's verification contract `.opencode/pipeline.json`. The pipeline works out of the box in any workspace; this file is useful for projects that want to declare supporting services (for example Postgres or Redis) or persist custom commands. $request
 

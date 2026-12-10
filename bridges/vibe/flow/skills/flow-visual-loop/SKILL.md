@@ -31,7 +31,7 @@ can see images. Use Chrome DevTools directly only for non-image checks such as D
 inspection. Give `flow-eye` the URL and routes, the brief, what changed, paths for any reference
 images not already attached, and a small batch of viewport/state pairs.
 Pick viewports from the supported devices and actual breakpoints, including both sides of a layout
-transition the change could break. Start each batch in a new session without `sessionID`. Use
+transition the change could break. Start each batch in a new session with a fresh child name. Use
 separate pages for independent reviews, and run batches in sequence if they share a managed dev
 server or browser state.
 
@@ -39,13 +39,13 @@ server or browser state.
 
 Use `flow-eye`'s text-only verdict against the brief and the rubric in `flow-frontend-design`
 section 7. If the child fails or returns no usable verdict, retry once in a new `flow-eye` session
-without `sessionID`, narrowing to the missing checks. If the retry fails, or the reviewer reports
+with a fresh child name, narrowing to the missing checks. If the retry fails, or the reviewer reports
 an unresolved blocker such as `NO_VISION`, mark those checks unverified. Do not open the review captures yourself.
 
 ## 3. Fix and repeat
 
 - Fix the highest-impact items first, and prefer token-level fixes over one-off overrides.
-- Re-render only the affected viewports in a new `flow-eye` session, without `sessionID`.
+- Re-render only the affected viewports in a new `flow-eye` session, with a fresh child name.
 - Recheck a fix in the state that exposed it. Stop when the requested states meet the brief, or when a concrete blocker prevents further verification. Report the observed result and any remaining gap.
 
 ## 4. Final checks

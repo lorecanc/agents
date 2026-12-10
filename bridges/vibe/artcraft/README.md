@@ -13,6 +13,8 @@ Copy this directory (or let the manager install it) into one of the plugin roots
 
 New sessions pick the plugin up automatically; a live session needs `/reload-plugins` (or `/reload`). `/plugins` lists it with its components.
 
+To keep it installed but off, list `artcraft` in `disabled_plugins` (or `enabled_plugins`) in `config.toml`: the highest config layer that lists it decides, so a trusted project's `.vibe/config.toml` can turn on a plugin you turned off, and `disabled_plugins` wins within one layer.
+
 ## Source and configuration
 
 Agent prompts come from the bridged pack. Translation roles, tiers, model overrides, prefix, and output options come from `bridges/translation-config.json`; MCP declarations are merged from the `opencode.json` of the pack and the packs it requires.
@@ -21,7 +23,7 @@ Agent prompts come from the bridged pack. Translation roles, tiers, model overri
 - `skills/` — pack skills plus the translated commands; each is a standard `SKILL.md` named `artcraft:<skill>` at runtime. User-invocable command skills appear in the slash menu.
 - `ai.mistral.vibe/agents/` — one TOML per translated subagent, named `<plugin>:<agent>` at runtime.
 
-All agents are also spawnable subagents, named `<plugin>:<agent>` at runtime: ask the model to delegate, or spawn them directly by name. Spawned subagents run with a reduced toolset — file access, session utilities and background processes; no MCP or connector tools, no skill loading, no user questions and no nested delegation — so the main agent gathers MCP- or skill-derived facts itself and passes them in the delegation message.
+All agents are also spawnable subagents, named `<plugin>:<agent>` at runtime: ask the model to delegate, or spawn them directly by name. Spawned subagents run with a reduced toolset — file access, session utilities, background processes and skills visible to their profile. Named children have no MCP or connector tools and cannot spawn children; a question they ask reaches the agent that spawned them, not you, so they answer it or ask you. The main agent gathers integration-derived facts and passes them in the delegation message.
 
 ### Model connection
 
@@ -53,4 +55,3 @@ OpenCode tool names in prompts are rewritten where Vibe has an equivalent (`todo
 - [mcp] omitted disabled server 'texturecraft'; add it to mcp.json if the translated agents need it
 - [mcp] omitted disabled server 'vectorcraft'; add it to mcp.json if the translated agents need it
 - [mcp] omitted disabled server 'wordcraft'; add it to mcp.json if the translated agents need it
-- [commands] 'artcraft-enable': converted 0 !-substitution(s) to inline instructions

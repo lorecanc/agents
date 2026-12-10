@@ -13,6 +13,8 @@ Copy this directory (or let the manager install it) into one of the plugin roots
 
 New sessions pick the plugin up automatically; a live session needs `/reload-plugins` (or `/reload`). `/plugins` lists it with its components.
 
+To keep it installed but off, list `wiki` in `disabled_plugins` (or `enabled_plugins`) in `config.toml`: the highest config layer that lists it decides, so a trusted project's `.vibe/config.toml` can turn on a plugin you turned off, and `disabled_plugins` wins within one layer.
+
 ## Source and configuration
 
 Agent prompts come from the bridged pack. Translation roles, tiers, model overrides, prefix, and output options come from `bridges/translation-config.json`; MCP declarations are merged from the `opencode.json` of the pack and the packs it requires.
@@ -23,7 +25,12 @@ Agent prompts come from the bridged pack. Translation roles, tiers, model overri
 - `agent-profiles/` — one TOML per translated primary agent, to install into `~/.vibe/agents/` (the manager does this by default).
 - `mcp.json` — MCP servers declared by the plugin.
 
-All agents are also spawnable subagents, named `<plugin>:<agent>` at runtime: ask the model to delegate, or spawn them directly by name. Spawned subagents run with a reduced toolset — file access, session utilities and background processes; no MCP or connector tools, no skill loading, no user questions and no nested delegation — so the main agent gathers MCP- or skill-derived facts itself and passes them in the delegation message.
+All agents are also spawnable subagents, named `<plugin>:<agent>` at runtime: ask the model to delegate, or spawn them directly by name. Spawned subagents run with a reduced toolset — file access, session utilities, background processes and skills visible to their profile. Named children have no MCP or connector tools and cannot spawn children; a question they ask reaches the agent that spawned them, not you, so they answer it or ask you. The main agent gathers integration-derived facts and passes them in the delegation message.
+
+## Workflows in the current main agent
+
+Invoke a workflow skill to coordinate specialists from the current root session. Its tool permissions stay in effect. Select a dedicated profile to apply that profile’s tool restrictions.
+- `/wiki:workflow-orchestrator`
 
 ## Main agent profiles
 
@@ -51,9 +58,18 @@ Commands may carry the `{browser}` placeholder: the manager's installer resolves
 
 In a session, run `/mcp` (or `/mcp status`) to verify every server is connected.
 
+## Vibe runtime limits
+
+What each agent loses compared with the OpenCode source. Vibe hands a spawned subagent builtin file and process tools only, never with broader permissions than the parent agent:
+
+- **analyzer**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it.
+- **indexer**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it.
+- **updater**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it.
+- **writer**: no shell (the source denies it).
+
 ## Per-agent bash allowlists (not enforced)
 
-Vibe agent files narrow tool use with `[tools.<name>] permission = "ask" | "never"` only; there is no per-command allowlist. The bridge emits `permission = "never"` for the tools an OpenCode agent denies and lets everything else follow the session's approval policy. The source rules are listed here so they can be reviewed or copied into the Vibe config `[tools.bash]` allowlist/denylist entries.
+Vibe agent files narrow tool use with `[tools.<name>] permission = "ask" | "never"` only; there is no per-command allowlist. The bridge emits `never` when the source denies the tool and `ask` when its command or resource rules require different permissions. Review each request against the source rules. The source rules are listed here so they can be reviewed or copied into the Vibe config `[tools.bash]` allowlist/denylist entries.
 
 <details><summary>analyzer (6 rules)</summary>
 
@@ -90,16 +106,18 @@ Vibe agent files narrow tool use with `[tools.<name>] permission = "ask" | "neve
 ## Translation warnings
 
 - [model-map] entry "opencode-go/deepseek-v4.1-flash" matches no source agent model
-- wiki-analyzer.md: permission 'skill' has no per-agent Vibe equivalent; dropped
+- wiki-analyzer.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - wiki-analyzer.md: 'steps' has no per-agent Vibe equivalent; ignored
-- wiki-indexer.md: permission 'skill' has no per-agent Vibe equivalent; dropped
+- wiki-indexer.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
+- wiki-indexer.md: Vibe cannot enforce the source resource restrictions for 'write_file'; each use requires approval
+- wiki-indexer.md: Vibe cannot enforce the source resource restrictions for 'edit'; each use requires approval
 - wiki-indexer.md: 'steps' has no per-agent Vibe equivalent; ignored
-- wiki-orchestrator.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - wiki-orchestrator.md: OpenCode mode 'primary' emitted as spawnable subagent 'wiki:orchestrator' and as main agent profile 'wiki-orchestrator' (run it with 'vibe --agent wiki-orchestrator'; a spawned subagent cannot delegate further)
 - wiki-orchestrator.md: 'steps' has no per-agent Vibe equivalent; ignored
 - wiki-orchestrator.md: 'hidden: true' has no Vibe equivalent; ignored
-- wiki-updater.md: permission 'skill' has no per-agent Vibe equivalent; dropped
+- wiki-updater.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - wiki-updater.md: 'steps' has no per-agent Vibe equivalent; ignored
-- wiki-writer.md: permission 'skill' has no per-agent Vibe equivalent; dropped
+- wiki-writer.md: Vibe cannot enforce the source resource restrictions for 'write_file'; each use requires approval
+- wiki-writer.md: Vibe cannot enforce the source resource restrictions for 'edit'; each use requires approval
 - wiki-writer.md: 'steps' has no per-agent Vibe equivalent; ignored
 - [commands] 'wiki': converted 9 !-substitution(s) to inline instructions

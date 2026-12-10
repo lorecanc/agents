@@ -9,3 +9,9 @@ instructions = "You are the wiki updater. You analyze what changed in the codeba
 
 [tools.write_file]
 permission = "never"
+
+[tools.edit]
+permission = "never"
+
+[tools.bash]
+permission = "ask"

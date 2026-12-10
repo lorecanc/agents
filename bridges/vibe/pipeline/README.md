@@ -13,6 +13,8 @@ Copy this directory (or let the manager install it) into one of the plugin roots
 
 New sessions pick the plugin up automatically; a live session needs `/reload-plugins` (or `/reload`). `/plugins` lists it with its components.
 
+To keep it installed but off, list `pipeline` in `disabled_plugins` (or `enabled_plugins`) in `config.toml`: the highest config layer that lists it decides, so a trusted project's `.vibe/config.toml` can turn on a plugin you turned off, and `disabled_plugins` wins within one layer.
+
 ## Source and configuration
 
 Agent prompts come from the bridged pack. Translation roles, tiers, model overrides, prefix, and output options come from `bridges/translation-config.json`; MCP declarations are merged from the `opencode.json` of the pack and the packs it requires.
@@ -23,7 +25,12 @@ Agent prompts come from the bridged pack. Translation roles, tiers, model overri
 - `agent-profiles/` — one TOML per translated primary agent, to install into `~/.vibe/agents/` (the manager does this by default).
 - `mcp.json` — MCP servers declared by the plugin.
 
-All agents are also spawnable subagents, named `<plugin>:<agent>` at runtime: ask the model to delegate, or spawn them directly by name. Spawned subagents run with a reduced toolset — file access, session utilities and background processes; no MCP or connector tools, no skill loading, no user questions and no nested delegation — so the main agent gathers MCP- or skill-derived facts itself and passes them in the delegation message.
+All agents are also spawnable subagents, named `<plugin>:<agent>` at runtime: ask the model to delegate, or spawn them directly by name. Spawned subagents run with a reduced toolset — file access, session utilities, background processes and skills visible to their profile. Named children have no MCP or connector tools and cannot spawn children; a question they ask reaches the agent that spawned them, not you, so they answer it or ask you. The main agent gathers integration-derived facts and passes them in the delegation message.
+
+## Workflows in the current main agent
+
+Invoke a workflow skill to coordinate specialists from the current root session. Its tool permissions stay in effect. Select a dedicated profile to apply that profile’s tool restrictions.
+- `/pipeline:workflow-orchestrator`
 
 ## Main agent profiles
 
@@ -68,7 +75,7 @@ In a session, run `/mcp` (or `/mcp status`) to verify every server is connected.
 
 ## OpenCode plugins and tools
 
-These OpenCode companions ship with the bridged packs but have no Vibe equivalent (Vibe loads skills, agents, hooks and MCP servers only). Replace custom tools with a skill when the agents need that behavior:
+These OpenCode companions ship with the bridged packs but have no Vibe equivalent (Vibe loads skills, agents, hooks and MCP servers only: a plugin cannot register tools). Their prompts carry a runtime note naming the tools each agent calls. Replace a custom tool with a skill when the agents need that behavior:
 
 - Plugin: `plugins/dev-tools`
 - Plugin: `plugins/doc-tools`
@@ -100,9 +107,37 @@ These OpenCode companions ship with the bridged packs but have no Vibe equivalen
 - Tool: `tools/pipeline/pipeline_commit.ts`
 - Tool: `tools/pipeline/pipeline_state.ts`
 
+Tools registered at runtime by those plugins: `dev_env` (`plugins/dev-tools`), `dev_serve` (`plugins/dev-tools`), `dev_smoke` (`plugins/dev-tools`), `dev_verify` (`plugins/dev-tools`), `doc_compile_theme` (`plugins/doc-tools`), `doc_convert` (`plugins/doc-tools`), `doc_create` (`plugins/doc-tools`), `doc_list` (`plugins/doc-tools`), `doc_modify` (`plugins/doc-tools`), `doc_restore` (`plugins/doc-tools`), `doc_view` (`plugins/doc-tools`), `pipeline_commit` (`plugins/pipeline-tools`), `pipeline_state` (`plugins/pipeline-tools`), `slide_analyze_template` (`plugins/slide-tools`), `slide_assemble_pptx` (`plugins/slide-tools`), `slide_build_pptx` (`plugins/slide-tools`), `slide_compile_composition` (`plugins/slide-tools`), `slide_compile_theme` (`plugins/slide-tools`), `slide_create_thumbnails` (`plugins/slide-tools`), `slide_download_image` (`plugins/slide-tools`), `slide_generate_image` (`plugins/slide-tools`), `slide_screenshot` (`plugins/slide-tools`).
+
+## Vibe runtime limits
+
+What each agent loses compared with the OpenCode source. Vibe hands a spawned subagent builtin file and process tools only, never with broader permissions than the parent agent:
+
+- **chrome-devtools**: no shell (the source denies it); plugin tools `dev_serve`, `dev_verify`, `pipeline_state`: no Vibe equivalent.
+- **code-reviewer**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_verify`, `pipeline_state`: no Vibe equivalent.
+- **critic**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_verify`, `pipeline_state`: no Vibe equivalent.
+- **docs-grounding**: no shell (the source denies it); plugin tools `pipeline_state`: no Vibe equivalent.
+- **executor**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_verify`, `pipeline_state`: no Vibe equivalent.
+- **explorer**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_env`, `dev_verify`, `pipeline_state`: no Vibe equivalent.
+- **fast-lane**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_verify`, `pipeline_state`: no Vibe equivalent.
+- **frontend-specialist**: no shell (the source denies it); plugin tools `dev_verify`, `pipeline_state`: no Vibe equivalent.
+- **hitl**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_verify`, `pipeline_state`: no Vibe equivalent.
+- **kotlin-specialist**: no shell (the source denies it); plugin tools `dev_verify`, `pipeline_state`: no Vibe equivalent.
+- **multimodal**: no shell (the source denies it); plugin tools `pipeline_state`: no Vibe equivalent.
+- **ops**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_env`, `dev_serve`, `dev_smoke`, `dev_verify`, `pipeline_state`: no Vibe equivalent.
+- **orchestrator**: no shell (the source denies it); MCP servers `codebase-memory-mcp`: unavailable to a spawned child, the main agent must pass the facts; plugin tools `dev_env`, `dev_serve`, `dev_smoke`, `dev_verify`, `pipeline_state`: no Vibe equivalent.
+- **planner**: no shell (the source denies it); plugin tools `dev_env`, `dev_serve`, `pipeline_state`: no Vibe equivalent.
+- **post-session**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_verify`, `pipeline_commit`, `pipeline_state`: no Vibe equivalent.
+- **reasoner**: no shell (the source denies it); plugin tools `pipeline_state`: no Vibe equivalent.
+- **refactorer**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_verify`, `pipeline_state`: no Vibe equivalent.
+- **researcher**: no shell (the source denies it).
+- **security-auditor**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; MCP servers `cwe-search`: unavailable to a spawned child, the main agent must pass the facts; plugin tools `dev_verify`, `pipeline_state`: no Vibe equivalent.
+- **swift-specialist**: no shell (the source denies it); MCP servers `cupertino`: unavailable to a spawned child, the main agent must pass the facts; plugin tools `dev_verify`, `pipeline_state`: no Vibe equivalent.
+- **tester**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_env`, `dev_serve`, `dev_smoke`, `dev_verify`, `pipeline_state`: no Vibe equivalent.
+
 ## Per-agent bash allowlists (not enforced)
 
-Vibe agent files narrow tool use with `[tools.<name>] permission = "ask" | "never"` only; there is no per-command allowlist. The bridge emits `permission = "never"` for the tools an OpenCode agent denies and lets everything else follow the session's approval policy. The source rules are listed here so they can be reviewed or copied into the Vibe config `[tools.bash]` allowlist/denylist entries.
+Vibe agent files narrow tool use with `[tools.<name>] permission = "ask" | "never"` only; there is no per-command allowlist. The bridge emits `never` when the source denies the tool and `ask` when its command or resource rules require different permissions. Review each request against the source rules. The source rules are listed here so they can be reviewed or copied into the Vibe config `[tools.bash]` allowlist/denylist entries.
 
 <details><summary>code-reviewer (135 rules)</summary>
 
@@ -225,97 +260,97 @@ Vibe agent files narrow tool use with `[tools.<name>] permission = "ask" | "neve
 - pipeline-chrome_devtools.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - pipeline-chrome_devtools.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
 - pipeline-chrome_devtools.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
-- pipeline-chrome_devtools.md: permission 'skill' has no per-agent Vibe equivalent; dropped
+- pipeline-chrome_devtools.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
 - pipeline-chrome_devtools.md: 'steps' has no per-agent Vibe equivalent; ignored
+- pipeline-code_reviewer.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - pipeline-code_reviewer.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - pipeline-code_reviewer.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- pipeline-code_reviewer.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-code_reviewer.md: 'steps' has no per-agent Vibe equivalent; ignored
+- pipeline-critic.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - pipeline-critic.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - pipeline-critic.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- pipeline-critic.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-critic.md: 'steps' has no per-agent Vibe equivalent; ignored
 - pipeline-docs_grounding.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
-- pipeline-docs_grounding.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-docs_grounding.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
+- pipeline-docs_grounding.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
 - pipeline-docs_grounding.md: 'steps' has no per-agent Vibe equivalent; ignored
+- pipeline-executor.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - pipeline-executor.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
-- pipeline-executor.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-executor.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
 - pipeline-executor.md: 'steps' has no per-agent Vibe equivalent; ignored
+- pipeline-explorer.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - pipeline-explorer.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - pipeline-explorer.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- pipeline-explorer.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-explorer.md: 'steps' has no per-agent Vibe equivalent; ignored
+- pipeline-fast_lane.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - pipeline-fast_lane.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
-- pipeline-fast_lane.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-fast_lane.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
 - pipeline-fast_lane.md: 'steps' has no per-agent Vibe equivalent; ignored
 - pipeline-frontend_specialist.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - pipeline-frontend_specialist.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- pipeline-frontend_specialist.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-frontend_specialist.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
+- pipeline-frontend_specialist.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
 - pipeline-frontend_specialist.md: 'steps' has no per-agent Vibe equivalent; ignored
+- pipeline-hitl.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - pipeline-hitl.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - pipeline-hitl.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- pipeline-hitl.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-hitl.md: 'steps' has no per-agent Vibe equivalent; ignored
 - pipeline-kotlin_specialist.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - pipeline-kotlin_specialist.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- pipeline-kotlin_specialist.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-kotlin_specialist.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
+- pipeline-kotlin_specialist.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
 - pipeline-kotlin_specialist.md: 'steps' has no per-agent Vibe equivalent; ignored
 - pipeline-multimodal.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - pipeline-multimodal.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- pipeline-multimodal.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-multimodal.md: 'steps' has no per-agent Vibe equivalent; ignored
+- pipeline-ops.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - pipeline-ops.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
-- pipeline-ops.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-ops.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
+- pipeline-ops.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
 - pipeline-ops.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
 - pipeline-ops.md: 'steps' has no per-agent Vibe equivalent; ignored
 - pipeline-orchestrator.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
-- pipeline-orchestrator.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-orchestrator.md: permission 'question' has no per-agent Vibe equivalent; dropped
 - pipeline-orchestrator.md: references MCP server(s) codebase-memory-mcp; spawned Vibe subagents have no MCP or connector tools, so the main agent must gather those facts and pass them in the delegation message
 - pipeline-orchestrator.md: OpenCode mode 'primary' emitted as spawnable subagent 'pipeline:orchestrator' and as main agent profile 'pipeline-orchestrator' (run it with 'vibe --agent pipeline-orchestrator'; a spawned subagent cannot delegate further)
 - pipeline-orchestrator.md: 'steps' has no per-agent Vibe equivalent; ignored
 - pipeline-planner.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - pipeline-planner.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- pipeline-planner.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-planner.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
+- pipeline-planner.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
 - pipeline-planner.md: 'steps' has no per-agent Vibe equivalent; ignored
+- pipeline-post_session.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - pipeline-post_session.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - pipeline-post_session.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- pipeline-post_session.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-post_session.md: 'steps' has no per-agent Vibe equivalent; ignored
 - pipeline-reasoner.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - pipeline-reasoner.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- pipeline-reasoner.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-reasoner.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
+- pipeline-reasoner.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
 - pipeline-reasoner.md: 'steps' has no per-agent Vibe equivalent; ignored
+- pipeline-refactorer.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - pipeline-refactorer.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
-- pipeline-refactorer.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-refactorer.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
 - pipeline-refactorer.md: 'steps' has no per-agent Vibe equivalent; ignored
 - pipeline-researcher.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
-- pipeline-researcher.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-researcher.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
+- pipeline-researcher.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
 - pipeline-researcher.md: 'steps' has no per-agent Vibe equivalent; ignored
+- pipeline-security_auditor.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - pipeline-security_auditor.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - pipeline-security_auditor.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
 - pipeline-security_auditor.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
-- pipeline-security_auditor.md: permission 'skill' has no per-agent Vibe equivalent; dropped
+- pipeline-security_auditor.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
 - pipeline-security_auditor.md: references MCP server(s) cwe-search; spawned Vibe subagents have no MCP or connector tools, so the main agent must gather those facts and pass them in the delegation message
 - pipeline-security_auditor.md: 'steps' has no per-agent Vibe equivalent; ignored
 - pipeline-swift_specialist.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - pipeline-swift_specialist.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- pipeline-swift_specialist.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-swift_specialist.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
+- pipeline-swift_specialist.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
 - pipeline-swift_specialist.md: references MCP server(s) cupertino; spawned Vibe subagents have no MCP or connector tools, so the main agent must gather those facts and pass them in the delegation message
 - pipeline-swift_specialist.md: 'steps' has no per-agent Vibe equivalent; ignored
+- pipeline-tester.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - pipeline-tester.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
-- pipeline-tester.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - pipeline-tester.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
 - pipeline-tester.md: 'steps' has no per-agent Vibe equivalent; ignored
 - OpenCode plugin 'plugins/dev-tools' is not transpiled; see the README section 'OpenCode plugins and tools'
@@ -347,9 +382,4 @@ Vibe agent files narrow tool use with `[tools.<name>] permission = "ask" | "neve
 - OpenCode tool 'tools/office-tools/slide_screenshot.ts' is not transpiled; see the README section 'OpenCode plugins and tools'
 - OpenCode tool 'tools/pipeline/pipeline_commit.ts' is not transpiled; see the README section 'OpenCode plugins and tools'
 - OpenCode tool 'tools/pipeline/pipeline_state.ts' is not transpiled; see the README section 'OpenCode plugins and tools'
-- [commands] 'pipeline-bug': converted 0 !-substitution(s) to inline instructions
-- [commands] 'pipeline-feature': converted 0 !-substitution(s) to inline instructions
-- [commands] 'pipeline-init': converted 0 !-substitution(s) to inline instructions
-- [commands] 'pipeline-ops': converted 0 !-substitution(s) to inline instructions
-- [commands] 'pipeline-refactor': converted 0 !-substitution(s) to inline instructions
-- [commands] 'pipeline-research': converted 0 !-substitution(s) to inline instructions
+- a primary agent denies 'bash' while spawned subagents may use it: Vibe never lets a child hold broader permissions than the parent, so their shell is denied before any approval. Start the session with --auto-approve to let an 'ask' through, or run those specialists as main agents

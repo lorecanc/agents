@@ -13,6 +13,8 @@ Copy this directory (or let the manager install it) into one of the plugin roots
 
 New sessions pick the plugin up automatically; a live session needs `/reload-plugins` (or `/reload`). `/plugins` lists it with its components.
 
+To keep it installed but off, list `flow` in `disabled_plugins` (or `enabled_plugins`) in `config.toml`: the highest config layer that lists it decides, so a trusted project's `.vibe/config.toml` can turn on a plugin you turned off, and `disabled_plugins` wins within one layer.
+
 ## Source and configuration
 
 Agent prompts come from the bridged pack. Translation roles, tiers, model overrides, prefix, and output options come from `bridges/translation-config.json`; MCP declarations are merged from the `opencode.json` of the pack and the packs it requires.
@@ -23,7 +25,13 @@ Agent prompts come from the bridged pack. Translation roles, tiers, model overri
 - `agent-profiles/` — one TOML per translated primary agent, to install into `~/.vibe/agents/` (the manager does this by default).
 - `mcp.json` — MCP servers declared by the plugin.
 
-All agents are also spawnable subagents, named `<plugin>:<agent>` at runtime: ask the model to delegate, or spawn them directly by name. Spawned subagents run with a reduced toolset — file access, session utilities and background processes; no MCP or connector tools, no skill loading, no user questions and no nested delegation — so the main agent gathers MCP- or skill-derived facts itself and passes them in the delegation message.
+All agents are also spawnable subagents, named `<plugin>:<agent>` at runtime: ask the model to delegate, or spawn them directly by name. Spawned subagents run with a reduced toolset — file access, session utilities, background processes and skills visible to their profile. Named children have no MCP or connector tools and cannot spawn children; a question they ask reaches the agent that spawned them, not you, so they answer it or ask you. The main agent gathers integration-derived facts and passes them in the delegation message.
+
+## Workflows in the current main agent
+
+Invoke a workflow skill to coordinate specialists from the current root session. Its tool permissions stay in effect. Select a dedicated profile to apply that profile’s tool restrictions.
+- `/flow:workflow-build`
+- `/flow:workflow-plan`
 
 ## Main agent profiles
 
@@ -65,7 +73,7 @@ In a session, run `/mcp` (or `/mcp status`) to verify every server is connected.
 
 ## OpenCode plugins and tools
 
-These OpenCode companions ship with the bridged packs but have no Vibe equivalent (Vibe loads skills, agents, hooks and MCP servers only). Replace custom tools with a skill when the agents need that behavior:
+These OpenCode companions ship with the bridged packs but have no Vibe equivalent (Vibe loads skills, agents, hooks and MCP servers only: a plugin cannot register tools). Their prompts carry a runtime note naming the tools each agent calls. Replace a custom tool with a skill when the agents need that behavior:
 
 - Plugin: `plugins/dev-tools`
 - Plugin: `plugins/flow-context`
@@ -76,9 +84,23 @@ These OpenCode companions ship with the bridged packs but have no Vibe equivalen
 - Tool: `tools/dev-tools/dev_smoke.ts`
 - Tool: `tools/dev-tools/dev_verify.ts`
 
+Tools registered at runtime by those plugins: `dev_env` (`plugins/dev-tools`), `dev_serve` (`plugins/dev-tools`), `dev_smoke` (`plugins/dev-tools`), `dev_verify` (`plugins/dev-tools`), `flow_plan_enter` (`plugins/flow-mode`), `flow_plan_exit` (`plugins/flow-mode`).
+
+## Vibe runtime limits
+
+What each agent loses compared with the OpenCode source. Vibe hands a spawned subagent builtin file and process tools only, never with broader permissions than the parent agent:
+
+- **build**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_env`, `dev_serve`, `dev_verify`, `flow_plan_enter`, `flow_plan_exit`: no Vibe equivalent.
+- **explore**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it.
+- **eye**: no shell (the source denies it); plugin tools `dev_serve`: no Vibe equivalent.
+- **ops**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_env`, `dev_serve`, `dev_smoke`, `dev_verify`: no Vibe equivalent.
+- **plan**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_env`, `flow_plan_exit`: no Vibe equivalent.
+- **research**: no shell (the source denies it); MCP servers `cupertino`, `axiom`, `shadcn`: unavailable to a spawned child, the main agent must pass the facts.
+- **review**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_verify`: no Vibe equivalent.
+
 ## Per-agent bash allowlists (not enforced)
 
-Vibe agent files narrow tool use with `[tools.<name>] permission = "ask" | "never"` only; there is no per-command allowlist. The bridge emits `permission = "never"` for the tools an OpenCode agent denies and lets everything else follow the session's approval policy. The source rules are listed here so they can be reviewed or copied into the Vibe config `[tools.bash]` allowlist/denylist entries.
+Vibe agent files narrow tool use with `[tools.<name>] permission = "ask" | "never"` only; there is no per-command allowlist. The bridge emits `never` when the source denies the tool and `ask` when its command or resource rules require different permissions. Review each request against the source rules. The source rules are listed here so they can be reviewed or copied into the Vibe config `[tools.bash]` allowlist/denylist entries.
 
 <details><summary>build (9 rules)</summary>
 
@@ -135,41 +157,45 @@ Vibe agent files narrow tool use with `[tools.<name>] permission = "ask" | "neve
 - [mcp] omitted disabled server 'cloud-storage'; add it to mcp.json if the translated agents need it
 - [mcp] omitted disabled server 'cloud-cli'; add it to mcp.json if the translated agents need it
 - flow-build.md: unresolved delegated agent 'general'
+- flow-build.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - flow-build.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- flow-build.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - flow-build.md: permission 'question' has no per-agent Vibe equivalent; dropped
 - flow-build.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
+- flow-build.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
 - flow-build.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - flow-build.md: description is 349 characters; truncated to fit the Vibe agent profile (max 300)
 - flow-build.md: OpenCode mode 'primary' emitted as spawnable subagent 'flow:build' and as main agent profile 'flow-build' (run it with 'vibe --agent flow-build'; a spawned subagent cannot delegate further)
 - flow-build.md: 'steps' has no per-agent Vibe equivalent; ignored
+- flow-explore.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - flow-explore.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- flow-explore.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - flow-explore.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - flow-explore.md: 'steps' has no per-agent Vibe equivalent; ignored
 - flow-eye.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- flow-eye.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - flow-eye.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - flow-eye.md: 'steps' has no per-agent Vibe equivalent; ignored
-- flow-ops.md: permission 'skill' has no per-agent Vibe equivalent; dropped
+- flow-ops.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - flow-ops.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
+- flow-ops.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
 - flow-ops.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - flow-ops.md: 'steps' has no per-agent Vibe equivalent; ignored
+- flow-plan.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
+- flow-plan.md: Vibe cannot enforce the source resource restrictions for 'write_file'; each use requires approval
+- flow-plan.md: Vibe cannot enforce the source resource restrictions for 'edit'; each use requires approval
 - flow-plan.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- flow-plan.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - flow-plan.md: permission 'question' has no per-agent Vibe equivalent; dropped
 - flow-plan.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
+- flow-plan.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
 - flow-plan.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - flow-plan.md: description is 383 characters; truncated to fit the Vibe agent profile (max 300)
 - flow-plan.md: OpenCode mode 'primary' emitted as spawnable subagent 'flow:plan' and as main agent profile 'flow-plan' (run it with 'vibe --agent flow-plan'; a spawned subagent cannot delegate further)
 - flow-plan.md: 'steps' has no per-agent Vibe equivalent; ignored
-- flow-research.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - flow-research.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
+- flow-research.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
 - flow-research.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - flow-research.md: references MCP server(s) cupertino, axiom, shadcn; spawned Vibe subagents have no MCP or connector tools, so the main agent must gather those facts and pass them in the delegation message
 - flow-research.md: 'steps' has no per-agent Vibe equivalent; ignored
+- flow-review.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - flow-review.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- flow-review.md: permission 'skill' has no per-agent Vibe equivalent; dropped
 - flow-review.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - flow-review.md: 'steps' has no per-agent Vibe equivalent; ignored
 - OpenCode plugin 'plugins/dev-tools' is not transpiled; see the README section 'OpenCode plugins and tools'
@@ -180,13 +206,5 @@ Vibe agent files narrow tool use with `[tools.<name>] permission = "ask" | "neve
 - OpenCode tool 'tools/dev-tools/dev_serve.ts' is not transpiled; see the README section 'OpenCode plugins and tools'
 - OpenCode tool 'tools/dev-tools/dev_smoke.ts' is not transpiled; see the README section 'OpenCode plugins and tools'
 - OpenCode tool 'tools/dev-tools/dev_verify.ts' is not transpiled; see the README section 'OpenCode plugins and tools'
-- [commands] 'flow-bug': converted 0 !-substitution(s) to inline instructions
-- [commands] 'flow-commit': converted 0 !-substitution(s) to inline instructions
-- [commands] 'flow-design': converted 0 !-substitution(s) to inline instructions
-- [commands] 'flow-explain': converted 0 !-substitution(s) to inline instructions
-- [commands] 'flow-feature': converted 0 !-substitution(s) to inline instructions
-- [commands] 'flow-plan': converted 0 !-substitution(s) to inline instructions
-- [commands] 'flow-review': converted 0 !-substitution(s) to inline instructions
-- [commands] 'flow-simplify': converted 0 !-substitution(s) to inline instructions
 - Skill 'skills/flow-commit' collides with an already exported skill 'flow-commit'; the command skill wins
 - Skill 'skills/flow-simplify' collides with an already exported skill 'flow-simplify'; the command skill wins

@@ -9,3 +9,9 @@ instructions = "You are the wiki analyzer. Your job is to deeply analyze a codeb
 
 [tools.write_file]
 permission = "never"
+
+[tools.edit]
+permission = "never"
+
+[tools.bash]
+permission = "ask"

@@ -12,3 +12,6 @@ permission = "never"
 
 [tools.edit]
 permission = "never"
+
+[tools.bash]
+permission = "ask"

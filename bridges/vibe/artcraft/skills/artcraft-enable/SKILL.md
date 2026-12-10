@@ -6,7 +6,7 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
-Complete this task with the translated Vibe subagents, passing the brief below unchanged. The $request placeholder below is the text the user typed after the /skill invocation.
+Run the brief in the current main agent. The text after the skill invocation is $request.
 
 Enable the ArtCraft MCP servers requested in $request for this project. If no selection was
 given, ask which servers or group to enable. Load the `artcraft` skill and follow **Enable
