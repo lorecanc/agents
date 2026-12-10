@@ -45,6 +45,7 @@ Shell access is workspace-agnostic: diagnostics, project commands, runtimes, tas
 
 - **Secrets are off limits**: commands that read real `.env` files and environment dumps (`env`, `printenv`, `set`, `export -p`, `declare -p`) are denied. Safe `.env` templates remain readable and may be copied when needed. `VAR=value cmd` and `/usr/bin/env python3` are allowed.
 - **Confirmation required**: cloud and remote commands (including `kubectl`, `helm`, `terraform`, cloud CLIs, `ssh`, `scp`, `sftp`, and `rsync`) and other high-impact operations ask before running. Database shells (`psql`, `mysql`, `mongosh`, `redis-cli`) also ask.
+- With `pipeline-guard` enabled, an unanswered OpenCode shell permission request expires after 120 seconds. Return `STATUS: blocked`, `BLOCKED_BY: permission: <exact command>`, and quote the timeout message in the report. Do not retry the command automatically.
 - **Blocked**: privilege elevation, package publishing/upload, catastrophic or recursive removals, destructive operations (`delete`, `destroy`, `prune`, `uninstall`, `down -v`, `terminate`, `terraform import`, `kubectl edit`), and host power or filesystem formatting commands.
 - One command per call. Avoid `&&`, `;`, `|` and subshells unless every part is a command you are allowed to run.
 - Set the directory with the bash tool's `workdir` parameter instead of `cd dir && ...`.

@@ -1,0 +1,8 @@
+{
+  "name": "wiki",
+  "version": "1.0.0",
+  "description": "Pipeline agents bridged from OpenCode (wiki)",
+  "author": {
+    "name": "manage-agents"
+  }
+}

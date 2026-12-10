@@ -4,7 +4,7 @@ description: External research agent. Looks outside the repository (web,
   registries, changelogs, advisories) for best practices, alternatives, known
   issues and migration guides, and returns sourced findings. Does not explore
   the repo; that is the explorer's job.
-model: sonnet
+model: haiku
 maxTurns: 50
 tools: Read, Grep, Glob, WebFetch, WebSearch, Skill
 ---

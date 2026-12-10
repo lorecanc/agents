@@ -1,0 +1,13 @@
+{
+  "name": "artcraft-local",
+  "description": "Local marketplace: Pipeline agents bridged from OpenCode (artcraft)",
+  "owner": {
+    "name": "manage-agents"
+  },
+  "plugins": [
+    {
+      "name": "artcraft",
+      "source": "."
+    }
+  ]
+}

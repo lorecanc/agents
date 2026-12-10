@@ -2,7 +2,7 @@
 name: planner
 description: Creates minimal implementation plans after repository context is
   available. Does not edit files.
-model: opus
+model: inherit
 maxTurns: 75
 tools: Read, Grep, Glob, WebFetch, WebSearch, Skill, LSP
 ---

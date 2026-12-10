@@ -1,0 +1,8 @@
+{
+  "name": "artcraft",
+  "version": "1.0.0",
+  "description": "Pipeline agents bridged from OpenCode (artcraft)",
+  "author": {
+    "name": "manage-agents"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "flow-local",
+  "description": "Local marketplace: Pipeline agents bridged from OpenCode (flow)",
+  "owner": {
+    "name": "manage-agents"
+  },
+  "plugins": [
+    {
+      "name": "flow",
+      "source": "."
+    }
+  ]
+}

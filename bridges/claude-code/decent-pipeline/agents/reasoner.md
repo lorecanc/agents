@@ -2,7 +2,7 @@
 name: reasoner
 description: Deep reasoning agent for complex bugs, algorithms, architecture,
   performance, security, concurrency, and root-cause analysis.
-model: opus
+model: inherit
 maxTurns: 50
 tools: Read, Grep, Glob, WebFetch, WebSearch, Skill, LSP
 ---

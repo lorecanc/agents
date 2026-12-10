@@ -1,0 +1,64 @@
+{
+  "mcpServers": {
+    "codebase-memory-mcp": {
+      "command": "codebase-memory-mcp"
+    },
+    "chrome-devtools": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "chrome-devtools-mcp@1.16.0",
+        "--headless",
+        "--no-usage-statistics"
+      ]
+    },
+    "XcodeBuildMCP": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "xcodebuildmcp@2.7.0",
+        "mcp"
+      ]
+    },
+    "shadcn": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "shadcn@4.24.1",
+        "mcp"
+      ]
+    },
+    "cupertino": {
+      "command": "cupertino",
+      "args": [
+        "serve"
+      ]
+    },
+    "axiom": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "axiom-mcp@27.9.4"
+      ]
+    },
+    "cwe-search": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@cyanheads/mitre-cwe-mcp-server@0.3.0"
+      ]
+    },
+    "bigquery": {
+      "type": "http",
+      "url": "https://bigquery.googleapis.com/mcp"
+    },
+    "cloud-logging": {
+      "type": "http",
+      "url": "https://logging.googleapis.com/mcp"
+    },
+    "cloud-monitoring": {
+      "type": "http",
+      "url": "https://monitoring.googleapis.com/mcp"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "flow",
+  "version": "1.0.0",
+  "description": "Pipeline agents bridged from OpenCode (flow)",
+  "author": {
+    "name": "manage-agents"
+  }
+}
