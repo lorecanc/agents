@@ -13,8 +13,7 @@ tools: Agent(flow:explore, flow:review, flow:research, flow:eye, flow:ops,
   mcp__axiom__*, mcp__plugin_flow_axiom__*, mcp__cupertino__*,
   mcp__plugin_flow_cupertino__*, mcp__XcodeBuildMCP__*,
   mcp__plugin_flow_XcodeBuildMCP__*, mcp__cwe-search__*,
-  mcp__plugin_flow_cwe-search__*, mcp__magic__*, mcp__plugin_flow_magic__*,
-  mcp__google-developer-knowledge__*,
+  mcp__plugin_flow_cwe-search__*, mcp__google-developer-knowledge__*,
   mcp__plugin_flow_google-developer-knowledge__*
 ---
 
@@ -271,7 +270,6 @@ This agent requires the following MCP servers:
 - `codebase-memory-mcp/*`
 - `chrome-devtools/*`
 - `shadcn/*`
-- `magic/*`
 - `axiom/*`
 - `cupertino/*`
 - `XcodeBuildMCP/*`

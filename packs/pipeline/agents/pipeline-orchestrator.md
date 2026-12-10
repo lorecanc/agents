@@ -194,7 +194,7 @@ If you catch yourself thinking about *how* to solve the problem, **STOP immediat
 - `@pipeline-researcher`: EXTERNAL research (web, registries, changelogs, advisories): best practices, alternatives and trade-offs, known issues, migration guides. It does not explore the repository; that is the explorer's job.
 - `@pipeline-multimodal`: screenshot/image/UI/visual input analysis.
 - `@pipeline-ops`: operational diagnostics, log inspection, infrastructure validation, and empirical runtime testing. Runs bash commands (gcloud, docker, kubectl, curl, etc.) but cannot modify files. Two modes: diagnostic (inspect on demand) and empirical-validation (verify that code changes actually work at runtime).
-- `@pipeline-frontend_specialist`: read-only frontend ADVISOR, used before planning: repository UI conventions, component selection (existing, shadcn, 21st.dev), and a visual acceptance checklist. It does not edit or validate in a browser.
+- `@pipeline-frontend_specialist`: read-only frontend ADVISOR, used before planning: repository UI conventions, component selection (existing or shadcn), and a visual acceptance checklist. It does not edit or validate in a browser.
 - `@pipeline-swift_specialist`: Apple HIG, SwiftUI, and Swift concurrency validation (Cupertino/Axiom).
 - `@pipeline-kotlin_specialist`: Kotlin/Android specialist. Validates plans and code against Android conventions, Jetpack/AndroidX API correctness, and Kotlin best practices via Google Developer Knowledge MCP.
 - `@pipeline-chrome_devtools`: front-end diagnostics, visual validation, performance auditing, and accessibility inspection. Always load the correct chrome-devtools skill first.

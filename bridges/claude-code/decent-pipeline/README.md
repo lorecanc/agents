@@ -243,7 +243,7 @@ claude --plugin-dir './bridges/claude-code/decent-pipeline' --agent decent-pipel
 - **executor**: Focused implementation agent. Applies small, plan-driven code changes without expanding scope.
 - **explorer**: Fast read-only codebase explorer. Locates relevant files, patterns, tests, configs, and implementation context before planning or coding.
 - **fast-lane**: Fast low-cost agent for trivial or small, clear, low-risk coding tasks and obvious local bug fixes.
-- **frontend-specialist**: Read-only frontend advisor used BEFORE implementation. Detects the repository's UI conventions, finds reusable components (existing, shadcn/ui, 21st.dev) and tells the executor what to build and which visual checks apply. Does not edit files or validate the result in a browser.
+- **frontend-specialist**: Read-only frontend advisor used BEFORE implementation. Detects the repository's UI conventions, finds reusable components (existing or shadcn/ui) and tells the executor what to build and which visual checks apply. Does not edit files or validate the result in a browser.
 - **hitl**: Human-in-the-loop checkpoint agent. Explains repository changes in plain Italian with the why, a visual Mermaid map, simple concrete examples, and essential diffs, without technical jargon. Informational and non-blocking.
 - **kotlin-specialist**: Kotlin/Android specialist. Uses Google Developer Knowledge MCP (developer.android.com docs, Jetpack guides, API reference) to validate plans and code against Android conventions and API correctness. Does not edit files.
 - **multimodal**: Handles visual inputs such as screenshots, UI mockups, diagrams, and image-based debugging before planning or implementation.

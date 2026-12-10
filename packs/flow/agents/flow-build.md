@@ -131,9 +131,6 @@ permissions:
   - action: shadcn_*
     resource: "*"
     effect: allow
-  - action: magic_*
-    resource: "*"
-    effect: allow
   - action: axiom_*
     resource: "*"
     effect: allow

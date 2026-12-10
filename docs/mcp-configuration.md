@@ -25,7 +25,6 @@ L'unione avviene durante l'installazione. Siccome `flow`, `pipeline` e `general`
 | `chrome-devtools` | Tool per audit a11y, performance LCP e debugging web via Chrome DevTools | Node.js (`npx`) | `true` |
 | `codebase-memory-mcp` | Knowledge graph della codebase (indicizzazione e navigazione simboli) | Binary `codebase-memory-mcp` nel `PATH` | `true` |
 | `shadcn` | Integrazione componenti UI shadcn | Node.js (`npx`) | `true` |
-| `magic` | Generazione e ricerca componenti 21st.dev | Node.js, richiede `TWENTYFIRST_API_KEY` | `true` |
 | `axiom` | Integrazione log e osservabilità Axiom | Node.js (`npx`) | `true` |
 | `cwe-search` | Consultazione del catalogo CWE per classificare un rilievo e cercare mitigazioni | Node.js 24+ con `npx`; alla prima esecuzione occorre accesso HTTPS a npm e ai cataloghi MITRE. Il server riusa i dati salvati in `CWE_CACHE_DIR`. [Documentazione del server](https://github.com/cyanheads/mitre-cwe-mcp-server#configuration) | `true` |
 | `XcodeBuildMCP` | Integrazione Xcode per build e testing di app iOS/macOS | macOS con Xcode CLI Tools | `false` (Attivare su macOS) |
@@ -160,25 +159,6 @@ Assicurarsi che il binario `codebase-memory-mcp` sia disponibile nel `PATH` di s
 # Esempio via pip / pipx / npm
 pip install codebase-memory-mcp
 # oppure verificare che il binario sia presente in ~/.local/bin o /usr/local/bin
-```
-
-### 3. Configurazione delle Variabili d'Ambiente
-
-Per il server `magic` (21st.dev), impostare la chiave API nel proprio ambiente:
-
-**Linux / macOS (Bash / Zsh):**
-```bash
-export TWENTYFIRST_API_KEY="tua-api-key-qui"
-```
-
-**Windows (PowerShell):**
-```powershell
-$env:TWENTYFIRST_API_KEY="tua-api-key-qui"
-```
-
-**Windows (CMD):**
-```cmd
-set TWENTYFIRST_API_KEY=tua-api-key-qui
 ```
 
 ---
