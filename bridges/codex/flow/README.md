@@ -35,11 +35,11 @@ OpenCode tool names in prompts are translated where Codex has an equivalent (`to
 `npx` servers are fetched on first use. Binary servers must already be available on `PATH`.
 
 - `codebase-memory-mcp` needs this setup. Make `codebase-memory-mcp` available on `PATH`.
-- `chrome-devtools` needs this setup. Runs as `npx -y chrome-devtools-mcp@latest --headless --no-usage-statistics` (Node.js, npm, and network required).
-- `XcodeBuildMCP` needs this setup. Runs as `npx -y xcodebuildmcp@latest mcp` (Node.js, npm, and network required).
-- `shadcn` needs this setup. Runs as `npx -y shadcn@latest mcp` (Node.js, npm, and network required).
+- `chrome-devtools` needs this setup. Runs as `npx -y chrome-devtools-mcp@1.16.0 --headless --no-usage-statistics` (Node.js, npm, and network required).
+- `XcodeBuildMCP` needs this setup. Runs as `npx -y xcodebuildmcp@2.7.0 mcp` (Node.js, npm, and network required).
+- `shadcn` needs this setup. Runs as `npx -y shadcn@4.24.1 mcp` (Node.js, npm, and network required).
 - `cupertino` needs this setup. Make `cupertino` available on `PATH`.
-- `axiom` needs this setup. Runs as `npx -y axiom-mcp` (Node.js, npm, and network required).
+- `axiom` needs this setup. Runs as `npx -y axiom-mcp@27.9.4` (Node.js, npm, and network required).
 - `cwe-search` needs this setup. Runs as `npx -y @cyanheads/mitre-cwe-mcp-server@0.3.0` (Node.js, npm, and network required).
 - `bigquery` needs this setup. Verify connectivity and authentication for `https://bigquery.googleapis.com/mcp`.
 - `cloud-run` needs this setup. Disabled by default. To connect, enable this server in the project configuration and verify connectivity and authentication for `https://run.googleapis.com/mcp`.

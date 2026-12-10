@@ -10,7 +10,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "chrome-devtools-mcp@latest",
+        "chrome-devtools-mcp@1.16.0",
         "--executable-path={browser}",
         "--headless",
         "--no-usage-statistics"
@@ -21,7 +21,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "xcodebuildmcp@latest",
+        "xcodebuildmcp@2.7.0",
         "mcp"
       ]
     },
@@ -30,7 +30,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "shadcn@latest",
+        "shadcn@4.24.1",
         "mcp"
       ]
     },
@@ -46,7 +46,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "axiom-mcp"
+        "axiom-mcp@27.9.4"
       ]
     },
     "cwe-search": {

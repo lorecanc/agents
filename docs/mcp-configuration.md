@@ -12,8 +12,9 @@ L'unione avviene durante l'installazione. Siccome `flow`, `pipeline` e `general`
 
 ### Principi di configurazione
 1. **Comandi portabili**: Utilizzo dei binari registrati nel `PATH` di sistema o esecuzione tramite `npx -y` anziché percorsi assoluti specifici per un utente o un OS (`/Users/...`, `/opt/homebrew/...`).
-2. **Gestione Variabili d'Ambiente**: Sintassi standard OpenCode (`{env:NOME_VAR}`) per iniettare chiavi API senza esporle nel file di configurazione.
-3. **Attivazione Selettiva**: I server specifici per un determinato OS o toolchain (es. Xcode su macOS) sono disabilitati di default (`"disabled": true` nella voce sotto `mcp.servers`) per evitare errori all'avvio su altri ambienti (es. Linux o Windows).
+2. **Versioni fisse**: ogni pacchetto `npx` indica la versione esatta (`pacchetto@1.2.3`), mai `@latest`. Così ogni sessione avvia lo stesso codice e un aggiornamento passa da una modifica esplicita di questo file.
+3. **Gestione Variabili d'Ambiente**: Sintassi standard OpenCode (`{env:NOME_VAR}`) per iniettare chiavi API senza esporle nel file di configurazione.
+4. **Attivazione Selettiva**: I server specifici per un determinato OS o toolchain (es. Xcode su macOS) sono disabilitati di default (`"disabled": true` nella voce sotto `mcp.servers`) per evitare errori all'avvio su altri ambienti (es. Linux o Windows).
 
 ---
 
@@ -207,7 +208,7 @@ Apri il file `opencode.json` e, nella voce del server sotto `mcp.servers`, rimuo
   "servers": {
     "XcodeBuildMCP": {
         "type": "local",
-        "command": ["npx", "-y", "xcodebuildmcp@latest", "mcp"],
+        "command": ["npx", "-y", "xcodebuildmcp@2.7.0", "mcp"],
         "codemode": false
     }
   }
@@ -222,7 +223,7 @@ Se non desideri caricare un determinato server per ridurre il numero di token o 
   "servers": {
     "chrome-devtools": {
         "type": "local",
-        "command": ["npx", "-y", "chrome-devtools-mcp@latest"],
+        "command": ["npx", "-y", "chrome-devtools-mcp@1.16.0"],
         "codemode": false,
         "disabled": true
     }

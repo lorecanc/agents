@@ -45,11 +45,11 @@ OpenCode tool names in prompts are rewritten where Vibe has an equivalent (`todo
 `mcp.json` declares the translated servers. `npx` commands are fetched on first use; binaries must already be available on `PATH`.
 
 - `codebase-memory-mcp` — runs `codebase-memory-mcp` (Node.js, npm and network access required for npx).
-- `chrome-devtools` — runs `npx -y chrome-devtools-mcp@latest --executable-path={browser} --headless --no-usage-statistics` (Node.js, npm and network access required for npx).
-- `XcodeBuildMCP` — runs `npx -y xcodebuildmcp@latest mcp` (Node.js, npm and network access required for npx).
-- `shadcn` — runs `npx -y shadcn@latest mcp` (Node.js, npm and network access required for npx).
+- `chrome-devtools` — runs `npx -y chrome-devtools-mcp@1.16.0 --executable-path={browser} --headless --no-usage-statistics` (Node.js, npm and network access required for npx).
+- `XcodeBuildMCP` — runs `npx -y xcodebuildmcp@2.7.0 mcp` (Node.js, npm and network access required for npx).
+- `shadcn` — runs `npx -y shadcn@4.24.1 mcp` (Node.js, npm and network access required for npx).
 - `cupertino` — runs `cupertino serve` (Node.js, npm and network access required for npx).
-- `axiom` — runs `npx -y axiom-mcp` (Node.js, npm and network access required for npx).
+- `axiom` — runs `npx -y axiom-mcp@27.9.4` (Node.js, npm and network access required for npx).
 - `cwe-search` — runs `npx -y @cyanheads/mitre-cwe-mcp-server@0.3.0` (Node.js, npm and network access required for npx).
 - `bigquery` — remote endpoint `https://bigquery.googleapis.com/mcp`; check network and authentication access.
 - `cloud-logging` — remote endpoint `https://logging.googleapis.com/mcp`; check network and authentication access.

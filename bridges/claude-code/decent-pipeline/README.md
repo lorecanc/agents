@@ -47,11 +47,11 @@ These servers are declared by the generated plugin. `npx` entries are fetched on
 | Server | Required by | Setup |
 |---|---|---|
 | `codebase-memory-mcp` | `chrome-devtools`, `code-reviewer`, `critic`, `docs-grounding`, `executor`, `explorer`, `fast-lane`, `frontend-specialist`, `hitl`, `kotlin-specialist`, `multimodal`, `ops`, `orchestrator`, `planner`, `reasoner`, `refactorer`, `security-auditor`, `swift-specialist`, `tester` | Install `codebase-memory-mcp` and verify it with `command -v codebase-memory-mcp`. [Installation guide](https://github.com/DeusData/codebase-memory-mcp#quick-start). |
-| `chrome-devtools` | `chrome-devtools` | Automatic via `npx -y chrome-devtools-mcp@latest --headless --no-usage-statistics`; requires Node.js, npm, and network access. |
-| `XcodeBuildMCP` | `swift-specialist` | Automatic via `npx -y xcodebuildmcp@latest mcp`; requires Node.js, npm, and network access. |
-| `shadcn` | `frontend-specialist` | Automatic via `npx -y shadcn@latest mcp`; requires Node.js, npm, and network access. |
+| `chrome-devtools` | `chrome-devtools` | Automatic via `npx -y chrome-devtools-mcp@1.16.0 --headless --no-usage-statistics`; requires Node.js, npm, and network access. |
+| `XcodeBuildMCP` | `swift-specialist` | Automatic via `npx -y xcodebuildmcp@2.7.0 mcp`; requires Node.js, npm, and network access. |
+| `shadcn` | `frontend-specialist` | Automatic via `npx -y shadcn@4.24.1 mcp`; requires Node.js, npm, and network access. |
 | `cupertino` | `swift-specialist` | Install `cupertino` and verify it with `command -v cupertino`. [Installation guide](https://aleahim.com/blog/cupertino-09-release/). |
-| `axiom` | `swift-specialist` | Automatic via `npx -y axiom-mcp`; requires Node.js, npm, and network access. |
+| `axiom` | `swift-specialist` | Automatic via `npx -y axiom-mcp@27.9.4`; requires Node.js, npm, and network access. |
 | `cwe-search` | `security-auditor` | Automatic via `npx -y @cyanheads/mitre-cwe-mcp-server@0.3.0`; requires Node.js, npm, and network access. |
 | `bigquery` | `executor`, `explorer`, `fast-lane`, `ops` | Remote MCP endpoint (`https://bigquery.googleapis.com/mcp`); ensure network/auth access. |
 | `cloud-run` | `executor`, `explorer`, `fast-lane`, `ops` | Remote MCP endpoint (`https://run.googleapis.com/mcp`); ensure network/auth access. |
