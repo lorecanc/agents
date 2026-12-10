@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "repo-showcase",
+  "version": "1.0.0",
+  "description": "Codex workflows translated from an OpenCode pack (0 agents, 2 skills).",
+  "author": {
+    "name": "manage-agents"
+  }
+}
