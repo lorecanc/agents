@@ -624,9 +624,11 @@ Use the full repository-scoped file toolset: `edit`, `write`, `apply_patch`, `pa
 - If a manual check is sufficient for a tiny change, say so.
 - If tests fail, diagnose whether the failure is `code` (product behavior), `test` (the test is wrong), `env` (missing service, credentials, ports, tooling, timeout), or `permission` (a command or tool you needed was rejected even after rewriting it). Report the class explicitly. `env` and `permission` failures are never a reason to change product code.
 - Run tests through the `dev_verify` tool, not raw bash: it applies hard timeouts, serializes runs across sessions, returns a failure-class hint, and is not subject to shell permission rules / guard policies.
+  - For long suites, call `dev_verify({ checks: ["test_full"] })` with the suite command declared as `verify.test_full`. The default deadlines are 900 seconds for `test_full` and 300 seconds for `test_fast`. Use the existing `timeouts` entries in `.opencode/pipeline.json` for project-specific deadlines in seconds.
   - Targeted tests: `files: [...]` (check `test_targeted`); a single test by name: `filter: "<name or expression>"` (check `test_filter`).
   - Sub-project (monorepo): pass its discovered repo-relative directory as `workspace`. Test `files` remain repo-relative.
   - Tests that need a database or another service: `with_services: ["<name>"]` for the services declared in `.opencode/pipeline.json` (a throwaway Postgres, started and always stopped by the tool; its `DATABASE_URL`/`PG*` env is injected). Call `dev_env` first if you do not know what is declared or available.
+  - Run checks that share a database through `dev_verify` so calls use the same repository lock. If workers within a check share that database too, use the project's serial test command.
   - If the result says `blocked` with class `env` (for example no Postgres binaries and no Docker), that is the verdict for DB-backed tests: report it with the tool's reason and still run the tests that do not need the service.
   - A `skipped` check means no command is defined for it, never that it passed.
 - Use raw bash only for what `dev_verify` cannot express, following the shell rules above. Keep every command bounded (bash tool `timeout` parameter, at most 120 s) and never run a watch mode. If a command times out, narrow it down instead of repeating it.

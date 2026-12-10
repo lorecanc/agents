@@ -4,6 +4,8 @@ import { registerHooks } from "node:module"
 import fs from "node:fs"
 import path from "node:path"
 import { execFileSync } from "node:child_process"
+import { EventEmitter, on } from "node:events"
+import { setImmediate as nextTurn } from "node:timers/promises"
 import { mkTmp } from "../dev-tools/_testutil.test.mjs"
 
 // @opencode/plugin is not installed in this repo: stub it before the dynamic import below.
@@ -52,10 +54,11 @@ function mkRepo() {
 }
 
 // Fake V2 plugin context: every hook registration is recorded so cleanup can be asserted.
-function makeContext(directory, { parents = {}, failSession = false } = {}) {
+function makeContext(directory, { parents = {}, failSession = false, waitSession } = {}) {
   const registrations = []
-  const calls = { sessionGet: [], subscribe: [] }
+  const calls = { sessionGet: [], subscribe: [], permissionReplies: [] }
   const handlers = { session: {}, tool: {}, shell: {}, permission: {}, event: null }
+  const bus = new EventEmitter()
 
   const keep = (label, remove) => {
     const entry = {
@@ -71,7 +74,7 @@ function makeContext(directory, { parents = {}, failSession = false } = {}) {
     return entry
   }
 
-  const hookFor = (kind) => (name, callback) => {
+  const hookFor = (kind) => async (name, callback) => {
     handlers[kind][name] = callback
     return keep(`${kind}:${name}`, () => { delete handlers[kind][name] })
   }
@@ -84,26 +87,40 @@ function makeContext(directory, { parents = {}, failSession = false } = {}) {
         if (failSession) throw new Error("no sdk")
         return { data: { id: arg.sessionID, parentID: parents[arg.sessionID] || null } }
       },
+      wait: waitSession,
       hook: hookFor("session"),
     },
     tool: { hook: hookFor("tool") },
     shell: { hook: hookFor("shell") },
-    permission: { hook: hookFor("permission") },
+    permission: {
+      async reply(input) {
+        calls.permissionReplies.push(input)
+        bus.emit("event", { type: "permission.replied", data: {
+          sessionID: input.sessionID, requestID: input.requestID, reply: input.decision,
+        } })
+      },
+    },
     event: {
-      subscribe: (options, callback) => {
+      async *subscribe(options) {
         calls.subscribe.push(options)
-        handlers.event = callback
-        return keep("event:subscribe", () => { handlers.event = null })
+        handlers.event = true
+        try {
+          for await (const [event] of on(bus, "event", { signal: options.signal })) yield event
+        } catch (error) {
+          if (!options.signal?.aborted) throw error
+        } finally {
+          handlers.event = null
+        }
       },
     },
   }
 
-  return { ctx, handlers, calls, registrations }
+  return { ctx, handlers, calls, registrations, bus }
 }
 
-async function setup({ parents = {}, failSession = false, dir = null, options = {} } = {}) {
+async function setup({ parents = {}, failSession = false, waitSession, dir = null, options = {} } = {}) {
   const repository = dir || mkRepo()
-  const harness = makeContext(repository, { parents, failSession })
+  const harness = makeContext(repository, { parents, failSession, waitSession })
   const cleanup = await plugin.setup(harness.ctx, options)
   return { ...harness, dir: repository, cleanup, info: repoInfo(repository) }
 }
@@ -115,8 +132,10 @@ const before = (h, sessionID, tool, input, id = "call") =>
 const after = (h, sessionID, tool, input, id = "call", status = "completed", error) =>
   h.handlers.tool["execute.after"]({ tool, sessionID, id, input, status, error })
 const shellCreate = (h, event) => h.handlers.shell["create.before"](event)
-const emit = (h, event) => h.handlers.event({ event })
-const evaluate = (h, event) => h.handlers.permission.evaluate(event)
+async function emit(h, { properties, ...event }) {
+  h.bus.emit("event", { created: Date.now(), ...event, data: event.data ?? properties })
+  await nextTurn()
+}
 const compact = (h, event) => h.handlers.session.compaction(event)
 
 async function withWarnings(fn) {
@@ -398,30 +417,112 @@ test("live sibling executors conflict, then an idle sibling releases its claims 
   assert.ok(readSession(h.info, "ses_c1").files["src/a.ts"])
   await assert.rejects(before(h, "ses_c2", "edit", { filePath: "src/a.ts" }, "c2-claimed"), /being modified by another active opencode session \(ses_c1\)/)
 
-  await emit(h, { type: "session.idle", properties: { sessionID: "ses_c1" } })
+  const summary = await summarizeActivity(readActivity(h.info, "ses_root"))
+  assert.deepEqual(summary.guard_blocks.map(({ conflict_source, blocking_sessions }) => [conflict_source, blocking_sessions]), [
+    ["in_flight", ["ses_c1"]], ["claim", ["ses_c1"]],
+  ])
+  await emit(h, { type: "session.execution.succeeded", data: { sessionID: "ses_c1" } })
   assert.equal(readSession(h.info, "ses_c1").busy, false)
+  assert.ok(readSession(h.info, "ses_root").files["src/a.ts"])
   await before(h, "ses_c2", "edit", { filePath: "src/a.ts" }, "c2-wave2")
 })
 
-test("permission.evaluate records an ask in the activity log", async () => {
+test("native interruption releases in-flight writes and old events cannot close a resumed child", async () => {
+  const h = await setup({ parents: { ses_c1: "ses_root", ses_c2: "ses_root" } })
+  await modelRequest(h, "ses_root", ORCH)
+  await modelRequest(h, "ses_c1", EXEC)
+  await modelRequest(h, "ses_c2", EXEC)
+  await before(h, "ses_c1", "edit", { filePath: "a.txt" }, "c1-write")
+  const interrupted = { type: "session.execution.interrupted", data: { sessionID: "ses_c1" } }
+  await emit(h, interrupted)
+  assert.equal(readSession(h.info, "ses_c1").busy, false)
+  await modelRequest(h, "ses_c1", EXEC)
+  await emit(h, { ...interrupted, created: Date.now() - 1000 })
+  assert.equal(readSession(h.info, "ses_c1").busy, true)
+  await before(h, "ses_c2", "edit", { filePath: "a.txt" }, "c2-write")
+})
+
+test("a conflicting child can hand off before its completion event if OpenCode confirms idle", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  let idle = false
+  let waitStarted
+  const waiting = new Promise((resolve) => { waitStarted = resolve })
+  const h = await setup({
+    parents: { ses_c1: "ses_root", ses_c2: "ses_root" },
+    async waitSession({ sessionID }, { signal }) {
+      assert.equal(sessionID, "ses_c1")
+      if (idle) return
+      waitStarted()
+      await new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }))
+    },
+  })
+  await modelRequest(h, "ses_root", ORCH)
+  await modelRequest(h, "ses_c1", EXEC)
+  await modelRequest(h, "ses_c2", EXEC)
+  await after(h, "ses_c1", "edit", { filePath: "a.txt" }, "c1-write")
+  const conflict = assert.rejects(before(h, "ses_c2", "edit", { filePath: "a.txt" }, "conflict"), /ses_c1/)
+  await waiting
+  t.mock.timers.tick(250)
+  await conflict
+  assert.equal(readSession(h.info, "ses_c1").busy, true)
+  idle = true
+  await before(h, "ses_c2", "edit", { filePath: "a.txt" }, "handoff")
+  assert.equal(readSession(h.info, "ses_c1").busy, false)
+})
+
+test("published permission events record one ask and reply per request", async () => {
   const h = await setup({ parents: { ses_child: "ses_root" } })
   await modelRequest(h, "ses_root", ORCH)
   await modelRequest(h, "ses_child", EXEC)
 
-  await evaluate(h, {
-    sessionID: "ses_child", agent: EXEC, action: "shell", resources: ["docker ps"], effect: "ask",
-    metadata: { callID: "call_perm" },
-  })
-  // allow/deny evaluations are not asks and are not recorded here
-  await evaluate(h, { sessionID: "ses_child", action: "shell", resources: ["ls"], effect: "allow" })
+  const ask = { type: "permission.asked", data: {
+    id: "per_test", sessionID: "ses_child", action: "shell", resources: ["docker ps"],
+    source: { type: "tool", id: "call_perm" },
+  } }
+  const reply = { type: "permission.replied", data: { requestID: "per_test", sessionID: "ses_child", reply: "once" } }
+  for (const event of [ask, ask, reply, reply, ask]) await emit(h, event)
 
-  const events = readActivity(h.info, "ses_root")
+  const events = await Array.fromAsync(readActivity(h.info, "ses_root"))
   assert.ok(fs.existsSync(activityLogPath(h.info, "ses_root")))
   const perms = events.filter((e) => e.type === "permission")
   assert.deepEqual(perms.map((e) => [e.event, e.permission, e.pattern, e.decision, e.callId]), [
     ["permission.asked", "shell", "docker ps", null, "call_perm"],
+    ["permission.replied", "shell", "docker ps", "once", "call_perm"],
   ])
-  assert.deepEqual(summarizeActivity(events).permissions, { asked: 1, replied: {} })
+  assert.deepEqual((await summarizeActivity(events)).permissions, { asked: 1, replied: { once: 1 }, timed_out: 0 })
+})
+
+test("only an unanswered ops shell request is rejected at 120 seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const h = await setup({ parents: { ses_ops: "ses_root", ses_exec: "ses_root" } })
+  await modelRequest(h, "ses_root", ORCH)
+  await modelRequest(h, "ses_ops", "pipeline-ops")
+  await modelRequest(h, "ses_exec", EXEC)
+  const ask = async (id, sessionID, action) => emit(h, {
+    type: "permission.asked",
+    data: { id, sessionID, action, resources: ["cloud command"], source: { type: "tool", id: `call_${id}` } },
+  })
+  await ask("per_expires", "ses_ops", "shell")
+  await ask("per_manual", "ses_ops", "shell")
+  await ask("per_edit", "ses_ops", "edit")
+  await ask("per_executor", "ses_exec", "shell")
+  await emit(h, { type: "permission.replied", data: { requestID: "per_manual", sessionID: "ses_ops", reply: "once" } })
+
+  t.mock.timers.tick(119_999)
+  assert.deepEqual(h.calls.permissionReplies, [])
+  t.mock.timers.tick(1)
+  await nextTurn()
+  assert.deepEqual(h.calls.permissionReplies, [{
+    sessionID: "ses_ops", requestID: "per_expires", decision: "reject",
+    message: "Permission request timed out after 120 seconds without approval.",
+  }])
+  const summary = await summarizeActivity(readActivity(h.info, "ses_root"))
+  assert.deepEqual(summary.permissions, { asked: 4, replied: { once: 1, reject: 1 }, timed_out: 1 })
+  assert.equal(summary.denied_total, 1)
+  await ask("per_closed", "ses_ops", "shell")
+  await h.cleanup()
+  t.mock.timers.tick(120_000)
+  assert.equal(h.calls.permissionReplies.length, 1)
 })
 
 test("session.compaction injects state into an existing array field and otherwise fails open", async () => {
@@ -505,7 +606,7 @@ test("activity log records tool calls, guard blocks and step counts", async () =
   await modelRequest(h, "ses_child", EXEC)
   await emit(h, { type: "session.idle", properties: { sessionID: "ses_child" } })
 
-  const events = readActivity(h.info, "ses_root")
+  const events = await Array.fromAsync(readActivity(h.info, "ses_root"))
   const tools = events.filter((e) => e.type === "tool")
   assert.deepEqual(tools.map((e) => [e.callId, e.ok, Boolean(e.denied)]), [
     ["call_ok", true, false], ["call_read", true, false], ["call_den", false, true],
@@ -530,11 +631,11 @@ test("a completed shell call preserves its nonzero exit in pipeline_state activi
     tool: "shell", sessionID: "ses_child", id: "failed-check", input: { command: "npm test" },
     status: "completed", result: { metadata: { exit: 1 } },
   })
-  const events = readActivity(h.info, "ses_root")
+  const events = await Array.fromAsync(readActivity(h.info, "ses_root"))
   const call = events.find((e) => e.callId === "failed-check")
   assert.equal(call.ok, false)
   assert.equal(call.exit, 1)
-  assert.equal(summarizeActivity(events).errors.by_tool.shell, 1)
+  assert.equal((await summarizeActivity(events)).errors.by_tool.shell, 1)
 })
 
 test("activity logging failures never block a tool call", async () => {
@@ -547,7 +648,7 @@ test("activity logging failures never block a tool call", async () => {
   await before(h, "ses_child", "shell", { command: "ls" })
   await after(h, "ses_child", "shell", { command: "ls" }, "c1")
   await assert.rejects(before(h, "ses_child", "shell", { command: "git checkout -b x" }), /Blocked/)
-  assert.deepEqual(readActivity(h.info, "ses_root"), [])
+  await assert.rejects(Array.fromAsync(readActivity(h.info, "ses_root")), { code: "ENOTDIR" })
 })
 
 test("read inspection calls get a six-call doom_loop threshold", async () => {
@@ -686,16 +787,21 @@ test("a call blocked by the path or shell check does not increment the streak", 
 })
 
 test("cleanup disposes every registration", async () => {
-  const h = await setup()
-  assert.equal(h.registrations.length, 8)
-  h.cleanup()
+  const h = await setup({ parents: { ses_child: "ses_root" } })
+  await modelRequest(h, "ses_root", ORCH)
+  await modelRequest(h, "ses_child", EXEC)
+  assert.equal(h.registrations.length, 6)
+  assert.equal(h.calls.subscribe.length, 1)
+  await h.cleanup()
   assert.ok(h.registrations.every((r) => r.disposed))
   assert.deepEqual(Object.keys(h.handlers.session), [])
   assert.deepEqual(Object.keys(h.handlers.tool), [])
   assert.deepEqual(Object.keys(h.handlers.shell), [])
   assert.deepEqual(Object.keys(h.handlers.permission), [])
   assert.equal(h.handlers.event, null)
-  h.cleanup() // idempotent
+  assert.equal(readSession(h.info, "ses_root").busy, false)
+  assert.equal(readSession(h.info, "ses_child").busy, false)
+  await h.cleanup() // idempotent
 })
 
 test("OPENCODE_PIPELINE_GUARD=off and the disabled option register nothing", async () => {

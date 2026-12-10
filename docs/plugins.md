@@ -218,9 +218,12 @@ Switches: `OPENCODE_AGENT_ROUTER=off` disables it; `OPENCODE_AGENT_ROUTING=<path
   blocked for every role: `push`, branch switching via `checkout <branch>` / `switch`,
   branch/worktree/stash/tag creation or deletion, `reset`, `clean` and plain working-tree
   `restore`.
-- Refuses edits to a file that another **live** session (same repository, other root session, busy,
-  process alive, updated in the last 15 minutes) has already edited. If parent sessions cannot be
-  resolved it does not guess and does not block.
+- Refuses edits that conflict with a live writer or claim in the same repository, including sibling
+  subagents. The V2 event stream releases claims and in-flight writes on idle, completion,
+  interruption or deletion. If a local conflict reaches the guard before the completion event,
+  it gives OpenCode up to 250 ms to confirm the owner is idle. The process and 15-minute liveness
+  checks recover abandoned claims after crashes. If parent sessions cannot be resolved, the guard
+  skips the conflict check.
 - On idle, compares git state with the session baseline and warns about new branches, worktrees,
   stashes or a changed branch.
 - On idle of the root session, stops the service that session started with `dev_serve`.
@@ -247,19 +250,26 @@ file per root session, shared by all its subagents). Every event carries `at` (e
 | `type` | Fields |
 |--------|--------|
 | `tool` | `tool`, `callId`, `ok`, `command` (bash command or file path, redacted, at most ~300 chars), `exit` (when known), `error` (short), `denied: true` when the error text looks like a permission denial (`permission`, `denied`, `rejected`, `prevents you from using`) |
-| `guard_block` | `tool`, `callId`, `command`, `reason` (the guard's message) |
-| `permission` | `event` (`permission.asked` / `permission.updated` / `permission.replied`), `permission`, `pattern`, `callId`, `decision` (null for asks) |
+| `guard_block` | `tool`, `callId`, `command`, `reason`, and for write conflicts `blocking_sessions` and `conflict_source` (`claim` or `in_flight`) |
+| `permission` | `event` (`permission.asked` / `permission.replied`), request `id`, `permission`, `pattern`, `callId`, `decision` (null for asks) |
+| `permission_timeout` | Request `id` for an unanswered ops shell prompt rejected by the guard after 120 seconds |
 | `steps` | `tool_calls`, `llm_calls` per session, written when that session goes idle and on process exit |
 | `session_error` | `error` (short) |
-| `truncated` | `dropped`: the file is capped at 512 KB; when full, the oldest half is dropped |
+| `truncated` | Legacy marker. `dropped` counts events discarded by an older guard |
 
-Successful calls come from `tool.execute.after`; failed ones (including permission denials, which
-never reach the after hook) from `message.part.updated` events with a tool part in `error` state.
-Logging is fail-open: a write error is ignored and never blocks a call. Logs are removed with
-their stale session records (`removeStaleSessions`), orphan logs once older than 7 days.
-`pipeline_state` summarizes the log as `activity`: `per_agent` (tool calls, errors, denied, guard
-blocks, sessions), `subagents` (tool and LLM calls per child session), `errors`, the last 30
-`denied` commands (agent, command, reason, source) and `guard_blocks`, and `permissions` counts.
+The after hook records tool outcomes. The event stream also captures failures that bypass it and
+counts permission prompts only once OpenCode publishes them. Ops shell prompts still require
+explicit approval. At 120 seconds the guard rejects an unanswered prompt through OpenCode with a
+timeout message, and the ops lane returns the command and reason as a permission block.
+
+The JSONL file is append-only for the lifetime of the retained log. Logging fails open on a write
+error. Cleanup removes logs with their stale session records and orphan logs older than seven days.
+Export or copy `activity.log_file` while the log is retained for a full post-mortem.
+`pipeline_state` streams the file and reports `per_agent`, `subagents`, `errors`, `permissions`
+(including `timed_out`), `denied_total` and `guard_blocks_total`. The `denied` and `guard_blocks`
+arrays show the latest 30 entries each. `dropped_old_events` exposes any legacy truncation.
+`other_active_sessions` lists other roots. Look at `blocking_sessions` on a write conflict to
+identify its owners, including siblings under the current root.
 
 ## Environment probe: `dev_env`
 
@@ -340,6 +350,12 @@ scripts, `tsc`, go, cargo, pytest), while `dev_smoke` and `dev_serve` can use au
   echoed.
 - Runs are serialized per repository (`verify` and `smoke` locks), so concurrent sessions do not
   fight over ports or half-written files.
+- For suites that outlast the shell tool, set `verify.test_full` to the project's full-suite command
+  and call `dev_verify({ checks: ["test_full"] })`. The default deadline is 900 seconds for
+  `test_full` and 300 seconds for `test_fast`. Set `timeouts.test_full` or `timeouts.test_fast` in
+  seconds when the project needs a different budget. Route checks sharing a database through
+  `dev_verify` to use the repository lock, and select serial execution in the test runner if its
+  workers share that database too.
 - `verify.test_filter` runs tests by name (`dev_verify` `filter` argument); it must contain
   `{filter}` and may contain `{files}`. `{packages}` expands to the Go packages (`./dir`) of the
   given files. Without a contract, `test_targeted` and `test_filter` are autodetected for pytest,

@@ -470,7 +470,7 @@ State the **verification status** explicitly, never implied:
 
 For a partially verified change, pass `unverified` and the uncovered criterion to checkpoint evaluation. Reserve `passed` for a verified change.
 
-**Pipeline friction** (only when there was any): call `pipeline_state` and, from its `activity` field, list in a short `## Pipeline friction` section the rejected commands (`activity.denied`: agent, command, reason), guard blocks, and subagents that ran out of steps, plus any `tool-missing` reported by agents. Quote the recorded data; do not reconstruct it from memory. This is what the pipeline maintainers use to fix shell permission rules / guard policies and budgets.
+**Pipeline friction** (only when there was any): call `pipeline_state` and use its `activity` field to list rejected commands (agent, command, reason), guard blocks, permission timeouts, and subagents that ran out of steps, plus any reported `tool-missing`. Use `denied_total` and `guard_blocks_total` for counts and include `activity.log_file` if the latest 30 entries do not cover all incidents. When `dropped_old_events` is present, note that the older history is incomplete. Quote recorded data without reconstructing it from memory.
 
 Close with a concise summary of the planned tasks, stating which are complete and which remain incomplete with the reason.
 

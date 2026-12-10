@@ -3,7 +3,8 @@ import { test } from "node:test"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { execFileSync } from "node:child_process"
+import { execFile, execFileSync } from "node:child_process"
+import { promisify } from "node:util"
 import { mkTmp } from "../dev-tools/_testutil.test.mjs"
 import * as guard from "../dev-tools/_bash_guard.js"
 import * as core from "./_pipeline_core.js"
@@ -1016,20 +1017,40 @@ test("toRel rejects paths outside the repository", () => {
 
 // ------------------------------------------------------- activity log
 
-test("activity log: append, size cap with truncation marker, denial detection", () => {
+test("activity log preserves concurrent appends beyond the old cap and summarizes legacy truncation", async () => {
   const info = repoInfo(mkRepo())
-  const { appendActivity, readActivity, activityLogPath, isDenialText, clipText } = core
-  assert.equal(appendActivity(info, "ses_r", { type: "tool", tool: "bash", ok: true }), true)
-  assert.equal(readActivity(info, "ses_r").length, 1)
-  for (let i = 0; i < 200; i++) appendActivity(info, "ses_r", { type: "tool", tool: "bash", ok: true, command: "x".repeat(100), i }, { maxBytes: 4000 })
-  assert.ok(fs.statSync(activityLogPath(info, "ses_r")).size <= 4200)
-  const events = readActivity(info, "ses_r")
-  assert.equal(events[0].type, "truncated")
-  assert.equal(events.filter((e) => e.type === "truncated").length, 1)
-  assert.equal(events[0].dropped + events.length - 1, 201)
-  assert.equal(events.at(-1).i, 199)
+  const { appendActivity, readActivity, summarizeActivity, activityLogPath } = core
+  assert.equal(appendActivity(info, "ses_r", { type: "truncated", dropped: 2029 }), true)
+  const script = `
+    import { appendActivity } from ${JSON.stringify(new URL("./_pipeline_core.js", import.meta.url).href)}
+    const [info, writer] = process.argv.slice(1)
+    for (let i = 0; i < 500; i++) {
+      if (!appendActivity(JSON.parse(info), "ses_r", {
+        type: "guard_block", command: writer + ":" + i + ":" + "x".repeat(300),
+        agent: "pipeline-executor", sessionId: writer,
+      })) process.exit(1)
+    }
+  `
+  const run = promisify(execFile)
+  await Promise.all([0, 1, 2, 3].map((writer) => run(process.execPath, [
+    "--input-type=module", "-e", script, JSON.stringify(info), String(writer),
+  ])))
+  const file = activityLogPath(info, "ses_r")
+  assert.ok(fs.statSync(file).size > 512 * 1024)
+  const events = fs.readFileSync(file, "utf8").trimEnd().split("\n").map(JSON.parse)
+  assert.equal(events.length, 2001)
+  assert.equal(new Set(events.slice(1).map((e) => e.command)).size, 2000)
+  const report = await summarizeActivity(readActivity(info, "ses_r"))
+  assert.equal(report.dropped_old_events, 2029)
+  assert.equal(report.events, events.length)
+  assert.equal(report.guard_blocks_total, 2000)
+  assert.deepEqual(report.guard_blocks.map((event) => event.command), events.slice(-30).map((event) => event.command))
   assert.equal(appendActivity(null, "ses_r", {}), false)
   assert.equal(appendActivity(info, "../escape", {}), false)
+})
+
+test("activity text redaction and permission denial detection", () => {
+  const { isDenialText, clipText } = core
   assert.equal(isDenialText("The user rejected permission to use this specific tool call."), true)
   assert.equal(isDenialText("The user has specified a rule which prevents you from using this specific tool call."), true)
   assert.equal(isDenialText("File not found"), false)

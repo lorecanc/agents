@@ -32,7 +32,6 @@ export function roleOf(agent) {
 // written by the guard plugin: tool calls (ok / error / denied), guard blocks, permission events and
 // per-session step counts. It is recorded data for post-mortems, never instructions.
 
-export const ACTIVITY_MAX_BYTES = 512 * 1024
 const DENIAL_RE = /permission|denied|rejected|prevents you from using|not permitted/i
 
 function logsDir(info) {
@@ -55,63 +54,38 @@ export function clipText(text, max = 300) {
   return red.length > max ? `${red.slice(0, max)}...` : red
 }
 
-/**
- * Append one event. Never throws. When the file would exceed maxBytes, the oldest half of the
- * events is dropped and a `truncated` marker records how many.
- */
-export function appendActivity(info, rootId, event, { maxBytes = ACTIVITY_MAX_BYTES } = {}) {
+/** Append one JSONL record without rewriting or rotating the file. Never throws. */
+export function appendActivity(info, rootId, event) {
   try {
     if (!info || !rootId || !fs.existsSync(info.common)) return false
     const file = activityLogPath(info, rootId)
     fs.mkdirSync(logsDir(info), { recursive: true })
-    const line = `${JSON.stringify({ at: Date.now(), ...event })}\n`
-    let size = 0
-    try {
-      size = fs.statSync(file).size
-    } catch {
-      size = 0
-    }
-    if (size + line.length <= maxBytes) {
-      fs.appendFileSync(file, line)
-      return true
-    }
-    let dropped = 0
-    const rows = []
-    for (const l of fs.readFileSync(file, "utf8").split("\n")) {
-      if (!l) continue
-      const m = /^\{"at":\d+,"type":"truncated","dropped":(\d+)\}$/.exec(l)
-      if (m) dropped += Number(m[1])
-      else rows.push(l)
-    }
-    const keep = rows.slice(Math.ceil(rows.length / 2))
-    dropped += rows.length - keep.length
-    const marker = JSON.stringify({ at: Date.now(), type: "truncated", dropped })
-    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
-    fs.writeFileSync(tmp, `${[marker, ...keep].join("\n")}\n${line}`)
-    fs.renameSync(tmp, file)
+    fs.appendFileSync(file, `${JSON.stringify({ at: Date.now(), ...event })}\n`, { mode: 0o600 })
     return true
   } catch {
     return false
   }
 }
 
-export function readActivity(info, rootId) {
-  let body = ""
+export async function* readActivity(info, rootId) {
+  let file
   try {
-    body = fs.readFileSync(activityLogPath(info, rootId), "utf8")
-  } catch {
-    return []
+    file = await fs.promises.open(activityLogPath(info, rootId), "r")
+  } catch (error) {
+    if (error.code === "ENOENT") return
+    throw error
   }
-  const out = []
-  for (const l of body.split("\n")) {
-    if (!l) continue
-    try {
-      out.push(JSON.parse(l))
-    } catch {
-      /* partial line */
+  try {
+    for await (const line of file.readLines()) {
+      try {
+        yield JSON.parse(line)
+      } catch {
+        /* partial line */
+      }
     }
+  } finally {
+    await file.close()
   }
-  return out
 }
 
 const isReject = (d) => typeof d === "string" && /^(reject|rejected|deny|denied)$/i.test(d)
@@ -131,8 +105,8 @@ export function deleteRootChildren(info, rootId, { force = false, now = Date.now
 }
 
 /** Aggregate activity events (see appendActivity) for pipeline_state. */
-export function summarizeActivity(events, { lastN = 30 } = {}) {
-  const perAgent = {}
+export async function summarizeActivity(events, { lastN = 30 } = {}) {
+  const perAgent = Object.create(null)
   const subagents = new Map()
   const agentStats = (e) => {
     const name = e.agent || "unknown"
@@ -142,26 +116,45 @@ export function summarizeActivity(events, { lastN = 30 } = {}) {
   }
   const sub = (e) => {
     if (!e.sessionId) return null
-    if (!subagents.has(e.sessionId)) subagents.set(e.sessionId, { session: e.sessionId, agent: e.agent || null, tool_calls: 0, llm_calls: null })
+    if (!subagents.has(e.sessionId)) subagents.set(e.sessionId, {
+      session: e.sessionId, agent: e.agent || null, tool_calls: 0, llm_calls: null, loggedTools: 0,
+    })
     const s = subagents.get(e.sessionId)
     if (!s.agent && e.agent) s.agent = e.agent
     return s
   }
   const denied = []
   const guardBlocks = []
-  const errorsByTool = {}
-  const permissions = { asked: 0, replied: {} }
+  const errorsByTool = Object.create(null)
+  const replies = Object.create(null)
+  const permissions = { asked: 0, replied: replies, timed_out: 0 }
   const deniedCalls = new Set()
+  let count = 0
   let errors = 0
   let dropped = 0
-  for (const e of events) {
+  let deniedTotal = 0
+  let guardBlocksTotal = 0
+  const preview = (list, event) => {
+    list.push(event)
+    if (list.length > lastN) list.shift()
+  }
+  const recordDenial = (e, detail) => {
+    const key = e.callId && `${e.sessionId ?? ""}\u0000${e.callId}`
+    if (key && deniedCalls.has(key)) return
+    if (key) deniedCalls.add(key)
+    agentStats(e).denied++
+    deniedTotal++
+    preview(denied, { at: e.at, agent: e.agent || null, session: e.sessionId || null, ...detail })
+  }
+  for await (const e of events) {
+    count++
     if (!e || typeof e !== "object") continue
     if (e.type === "truncated") dropped += Number(e.dropped) || 0
     else if (e.type === "tool") {
       const a = agentStats(e)
       a.tool_calls++
       const s = sub(e)
-      if (s) s.tool_calls++
+      if (s) s.loggedTools++
       if (e.ok === false) {
         a.errors++
         errors++
@@ -169,24 +162,28 @@ export function summarizeActivity(events, { lastN = 30 } = {}) {
         errorsByTool[t] = (errorsByTool[t] || 0) + 1
       }
       if (e.denied) {
-        a.denied++
-        if (e.callId) deniedCalls.add(e.callId)
-        denied.push({ at: e.at, agent: e.agent || null, session: e.sessionId || null, tool: e.tool || null, command: e.command ?? null, reason: e.error ?? null, source: "tool_error" })
+        recordDenial(e, { tool: e.tool || null, command: e.command ?? null, reason: e.error ?? null, source: "tool_error" })
       }
     } else if (e.type === "guard_block") {
       const a = agentStats(e)
       a.tool_calls++
       a.guard_blocks++
       const s = sub(e)
-      if (s) s.tool_calls++
-      guardBlocks.push({ at: e.at, agent: e.agent || null, session: e.sessionId || null, tool: e.tool || null, command: e.command ?? null, reason: e.reason ?? null })
+      if (s) s.loggedTools++
+      guardBlocksTotal++
+      preview(guardBlocks, {
+        at: e.at, agent: e.agent || null, session: e.sessionId || null, tool: e.tool || null,
+        command: e.command ?? null, reason: e.reason ?? null,
+        ...(e.conflict_source ? { conflict_source: e.conflict_source, blocking_sessions: e.blocking_sessions } : {}),
+      })
     } else if (e.type === "permission") {
       if (e.decision === undefined || e.decision === null) permissions.asked++
-      else permissions.replied[e.decision] = (permissions.replied[e.decision] || 0) + 1
-      if (isReject(e.decision) && !(e.callId && deniedCalls.has(e.callId))) {
-        agentStats(e).denied++
-        denied.push({ at: e.at, agent: e.agent || null, session: e.sessionId || null, tool: e.permission || null, command: e.pattern ?? null, reason: `permission ${e.decision}`, source: "permission" })
+      else replies[e.decision] = (replies[e.decision] || 0) + 1
+      if (isReject(e.decision)) {
+        recordDenial(e, { tool: e.permission || null, command: e.pattern ?? null, reason: `permission ${e.decision}`, source: "permission" })
       }
+    } else if (e.type === "permission_timeout") {
+      permissions.timed_out++
     } else if (e.type === "steps") {
       const s = sub(e)
       if (s && Number.isFinite(e.llm_calls)) s.llm_calls = e.llm_calls
@@ -194,17 +191,19 @@ export function summarizeActivity(events, { lastN = 30 } = {}) {
       if (s && Number.isFinite(e.tool_calls)) s.tool_calls = Math.max(s.tool_calls, e.tool_calls)
     }
   }
-  const per = {}
-  for (const [name, a] of Object.entries(perAgent)) per[name] = { ...a, sessions: a.sessions.size }
   return {
-    events: events.length,
+    events: count,
     ...(dropped ? { dropped_old_events: dropped } : {}),
-    per_agent: per,
-    subagents: [...subagents.values()],
-    errors: { total: errors, by_tool: errorsByTool },
-    denied: denied.slice(-lastN),
-    guard_blocks: guardBlocks.slice(-lastN),
-    permissions,
+    per_agent: Object.fromEntries(Object.entries(perAgent).map(([name, stats]) => [name, { ...stats, sessions: stats.sessions.size }])),
+    subagents: [...subagents.values()].map(({ loggedTools, ...stats }) => ({
+      ...stats, tool_calls: Math.max(stats.tool_calls, loggedTools),
+    })),
+    errors: { total: errors, by_tool: { ...errorsByTool } },
+    denied,
+    denied_total: deniedTotal,
+    guard_blocks: guardBlocks,
+    guard_blocks_total: guardBlocksTotal,
+    permissions: { ...permissions, replied: { ...replies } },
   }
 }
 

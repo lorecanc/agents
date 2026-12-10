@@ -5,11 +5,12 @@ import { activityLogPath, readActivity, summarizeActivity } from "./_pipeline_co
 
 const statusOf = (i: any) => (i.untracked ? "new" : i.deleted ? "deleted" : i.orig ? "renamed" : "modified")
 
-function activityFor(info: any, root: any) {
+async function activityFor(info: any, root: any) {
   if (!root) return { available: false, reason: "no session record (pipeline-guard plugin inactive or session unknown)" }
   try {
-    const events = readActivity(info, root.rootId || root.sessionId)
-    return { available: events.length > 0, log_file: activityLogPath(info, root.rootId || root.sessionId), ...summarizeActivity(events) }
+    const rootId = root.rootId || root.sessionId
+    const summary = await summarizeActivity(readActivity(info, rootId))
+    return { available: summary.events > 0, log_file: activityLogPath(info, rootId), ...summary }
   } catch (e: any) {
     return { available: false, reason: `activity log unreadable: ${e && e.message}` }
   }
@@ -17,7 +18,7 @@ function activityFor(info: any, root: any) {
 
 export default tool({
   description:
-    "Read-only report of the current pipeline session: the session baseline (base commit, files that were already modified before the session), the files changed now split into session / pre-existing / unattributed, new branches/worktrees/stashes since the baseline, other live sessions touching the same files, and `activity` (recorded per-agent tool calls, errors, denied commands, guard blocks, per-subagent step counts from the guard's log). Use it instead of guessing what changed with `git diff HEAD~1`. Never modifies anything.",
+    "Read-only report of the current pipeline session: baseline, changed files (session / pre-existing / unattributed), Git anomalies, and other live root sessions. `activity` includes recorded tool and step counts, permission decisions and timeouts, totals and recent entries for denials and guard blocks. Use `activity.log_file` for the full retained JSONL history. Use this report instead of guessing what changed with `git diff HEAD~1`.",
   args: {},
   async execute(_args, context) {
     const info = repoInfo(context.directory || context.worktree)
@@ -45,7 +46,7 @@ export default tool({
       anomalies: gitAnomalies(root && root.baseline, now),
       other_active_sessions: others,
       scratch_dir: scratchDir(info),
-      activity: activityFor(info, root),
+      activity: await activityFor(info, root),
       how_to_diff: "tracked: `git diff <base_commit> -- <path>`; new (untracked) files are in no diff, read them in full.",
     }
     if (out.degraded) {

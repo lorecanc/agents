@@ -13,7 +13,7 @@
 //   event subscription     tracks busy/idle; when idle: stops the service the session started with
 //                          dev_serve, compares git state with the baseline and warns if
 //                          branches, worktrees or stashes appeared
-//   permission.evaluate    records permission asks in the activity log
+//   permission events      record requests and replies, and expire unanswered ops shell requests
 //   session.compaction     keeps the session baseline and touched files in the compacted context
 //   activity log           appends tool calls (ok / error / denied), guard blocks, permission events and
 //                          per-session step counts to <git-common-dir>/opencode-pipeline/logs/<rootId>.jsonl
@@ -43,6 +43,9 @@ import { appendActivity, clipText, deleteRootChildren, isDenialText, conflicting
 import { stopServicesOwnedBy } from "../../tools/dev-tools/_serve.js"
 
 const HEARTBEAT_MS = 30_000
+const CONFLICT_WAIT_MS = 250
+const OPS_PERMISSION_TIMEOUT_MS = 120_000
+const EXECUTION_END_EVENTS = new Set(["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"])
 const INTERNAL_AGENTS = new Set(["title", "summary", "compaction"])
 // V2 has no `doom_loop` permission action, so the guard reproduces it with separate inspection and mutation limits.
 // Keep at most the larger limit of signatures per session and MAX_SESSIONS sessions.
@@ -60,24 +63,29 @@ const READ_ONLY_CODEBASE_MEMORY_TOOLS = new Set([
   "codebase-memory-mcp_detect_changes",
 ])
 
-class GuardBlock extends Error {}
+class GuardBlock extends Error {
+  conflict?: { source: string; sessions: string[] }
+}
 
 // One process-level exit listener for any number of plugin instances.
 const exitCallbacks = new Set()
-function onProcessExit(fn) {
-  if (exitCallbacks.size === 0) {
-    process.once("exit", () => {
-      for (const cb of exitCallbacks) {
-        try {
-          cb()
-        } catch {
-          /* ignore */
-        }
-      }
-    })
+function runExitCallbacks() {
+  for (const cb of exitCallbacks) {
+    try {
+      cb()
+    } catch {
+      /* ignore */
+    }
   }
+}
+
+function onProcessExit(fn) {
+  if (exitCallbacks.size === 0) process.once("exit", runExitCallbacks)
   exitCallbacks.add(fn)
-  return () => exitCallbacks.delete(fn)
+  return () => {
+    exitCallbacks.delete(fn)
+    if (exitCallbacks.size === 0) process.off("exit", runExitCallbacks)
+  }
 }
 
 /**
@@ -107,12 +115,14 @@ export async function setupPipelineGuard(ctx, options = {}) {
   let writeReservationSequence = 0
   /** sessionId -> { llm, tools, flushedLlm, flushedTools } (per-session step counters) */
   const steps = new Map()
-  /** callIDs already logged (by the after hook or as a guard block), so error events are not doubled */
+  /** Tool calls already logged by the after hook, native stream or guard. */
   const loggedCalls = new Set()
-  /** permission request id -> { permission, pattern, callId } (to complete the reply event) */
+  /** Open permission requests and recently seen replies, keyed by OpenCode request id. */
   const permissionAsks = new Map()
+  const permissionReplies = new Set()
   /** sessionId -> signatures of the last consecutive identical tool calls (doom-loop guard) */
   const streaks = new Map()
+  const eventStream = new AbortController()
 
   const disposers = []
   const keep = (handle) => {
@@ -196,7 +206,7 @@ export async function setupPipelineGuard(ctx, options = {}) {
       busy,
       startedAt: previous?.startedAt || now,
       updatedAt: now,
-      files: previous?.rootId === s.rootId ? (previous.files || {}) : {},
+      files: previous?.rootId === s.rootId && !(busy && !previous.busy) ? (previous.files || {}) : {},
     }
     s.childRec = rec
     try {
@@ -331,10 +341,12 @@ export async function setupPipelineGuard(ctx, options = {}) {
     }
   }
 
-  function markLogged(callID) {
+  const callKey = (sessionId, callID) => `${sessionId}\u0000${callID}`
+
+  function markLogged(sessionId, callID) {
     if (!callID) return
     if (loggedCalls.size > 5000) loggedCalls.clear()
-    loggedCalls.add(callID)
+    loggedCalls.add(callKey(sessionId, callID))
   }
 
   function counter(sessionId) {
@@ -414,41 +426,69 @@ export async function setupPipelineGuard(ctx, options = {}) {
     )
   }
 
-  function onPermissionEvent(type, props) {
-    const sessionId = props.sessionID || props.sessionId || (props.info && props.info.sessionID)
-    const s = sessionId ? sessions.get(sessionId) : null
-    if (!s || !s.pipeline) return
-    const id = props.id || props.permissionID || props.permissionId || props.requestID || props.requestId || null
-    const toolRef = props.tool && typeof props.tool === "object" ? props.tool : null
-    const rawPattern = props.patterns ?? props.pattern
-    const pattern = Array.isArray(rawPattern) ? rawPattern.join(" | ") : rawPattern
-    const replied = /replied|reply|responded/.test(type)
-    let detail = {
-      permission: props.permission || (typeof props.type === "string" ? props.type : null) || (typeof props.tool === "string" ? props.tool : null),
-      pattern: pattern === undefined || pattern === null ? null : clipText(pattern),
-      callId: props.callID || props.callId || (toolRef && (toolRef.callID || toolRef.callId)) || null,
+  function cancelPermissionTimers(sessionId) {
+    for (const request of permissionAsks.values()) {
+      if (request.sessionId === sessionId) clearTimeout(request.timer)
     }
+  }
+
+  async function expirePermission(id, request) {
+    if (eventStream.signal.aborted || permissionAsks.get(id) !== request) return
+    try {
+      await ctx.permission.reply({
+        sessionID: request.sessionId, requestID: id, decision: "reject",
+        message: "Permission request timed out after 120 seconds without approval.",
+      })
+      record(request.sessionId, { type: "permission_timeout", id })
+    } catch (e) {
+      // OpenCode may already have accepted a reply while its event is still in transit.
+      if (permissionAsks.has(id) && !eventStream.signal.aborted) {
+        log("warn", `cannot expire permission request ${id}: ${clipText(e.message)}`)
+      }
+    }
+  }
+
+  function onPermissionEvent(type, data) {
+    const { sessionID: sessionId } = data
+    const s = sessions.get(sessionId)
+    if (!s?.pipeline) return
+    const replied = type === "permission.replied"
+    const id = replied ? data.requestID : data.id
+    if (typeof id !== "string" || !id || permissionReplies.has(id)) return
+    const request = permissionAsks.get(id)
     if (replied) {
-      const ask = id ? permissionAsks.get(id) : null
-      if (ask) detail = { permission: detail.permission || ask.permission, pattern: detail.pattern || ask.pattern, callId: detail.callId || ask.callId }
-      if (id) permissionAsks.delete(id)
-    } else if (id) {
-      if (permissionAsks.size > 500) permissionAsks.clear()
-      permissionAsks.set(id, detail)
+      if (request && request.sessionId !== sessionId) return
+      clearTimeout(request?.timer)
+      permissionAsks.delete(id)
+      if (permissionReplies.size >= 5000) permissionReplies.delete(permissionReplies.values().next().value)
+      permissionReplies.add(id)
+      record(sessionId, { type: "permission", event: type, id, ...request?.detail, decision: data.reply ?? "unknown" })
+      return
     }
-    const decisionRaw = replied ? (props.response ?? props.reply ?? props.decision ?? props.answer ?? "unknown") : null
-    const decision = decisionRaw === null ? null : typeof decisionRaw === "string" ? decisionRaw : clipText(JSON.stringify(decisionRaw), 60)
-    record(sessionId, { type: "permission", event: type, id, ...detail, decision })
+    if (request) return
+    const detail = {
+      permission: data.action || null,
+      pattern: Array.isArray(data.resources) ? clipText(data.resources.join(" | ")) : null,
+      callId: data.source?.id || data.metadata?.callID || data.metadata?.callId || null,
+    }
+    const pending = { sessionId, detail, timer: undefined }
+    permissionAsks.set(id, pending)
+    record(sessionId, { type: "permission", event: type, id, ...detail, decision: null })
+    if (roleOf(s.agent) === "ops" && isShellTool(detail.permission) && typeof ctx.permission.reply === "function") {
+      const timer = setTimeout(() => void expirePermission(id, pending), OPS_PERMISSION_TIMEOUT_MS)
+      timer.unref?.()
+      pending.timer = timer
+    }
   }
 
   function onPartUpdated(props) {
     const part = props.part
     if (!part || part.type !== "tool" || !part.state || part.state.status !== "error") return
-    if (part.callID && loggedCalls.has(part.callID)) return
+    if (part.callID && loggedCalls.has(callKey(part.sessionID, part.callID))) return
     const s = sessions.get(part.sessionID)
     if (!s || !s.pipeline) return
     releaseInFlight(part.sessionID, part.callID)
-    markLogged(part.callID)
+    markLogged(part.sessionID, part.callID)
     const error = clipText(part.state.error)
     record(part.sessionID, {
       type: "tool", tool: part.tool, callId: part.callID || null, ok: false, error,
@@ -457,7 +497,38 @@ export async function setupPipelineGuard(ctx, options = {}) {
     })
   }
 
-  function touchBusy(s) {
+  function onNativeToolEvent(type, data) {
+    const { sessionID: id, id: callID } = data
+    const s = sessions.get(id)
+    if (!s?.pipeline || typeof callID !== "string" || loggedCalls.has(callKey(id, callID))) return
+    if (type === "session.tool.input.started" || type === "session.tool.called") {
+      s.toolEvents ||= new Map()
+      const details = s.toolEvents.get(callID) || {}
+      if (type === "session.tool.input.started") details.tool = data.name
+      else details.input = data.input
+      s.toolEvents.set(callID, details)
+      return
+    }
+    const details = s.toolEvents?.get(callID)
+    s.toolEvents?.delete(callID)
+    if (type !== "session.tool.failed") return
+    releaseInFlight(id, callID)
+    markLogged(id, callID)
+    const error = errorText(data.error)
+    const tool = details?.tool || data.name || null
+    record(id, {
+      type: "tool", tool, callId: callID, ok: false, error: clipText(error),
+      command: callSubject(tool, details?.input),
+      ...(isDenialText(error) ? { denied: true } : {}),
+    })
+  }
+
+  const errorText = (error) => typeof error === "string" ? error : error?.data?.message ?? error?.message ?? error?.name
+
+  function touchBusy(s, at = Date.now()) {
+    if (!s?.pipeline) return
+    s.activeSince ??= at
+    s.activityVersion = (s.activityVersion || 0) + 1
     const rec = rootRec(s)
     if (rec) {
       if (!rec.busy) {
@@ -465,7 +536,7 @@ export async function setupPipelineGuard(ctx, options = {}) {
         persist(rec, true)
       } else persist(rec)
     }
-    if (s && s.rootId !== s.sessionId) persistChild(s, true)
+    if (s.rootId !== s.sessionId) persistChild(s, true)
   }
 
   function ctxFor(s, cwd) {
@@ -476,19 +547,74 @@ export async function setupPipelineGuard(ctx, options = {}) {
 
   const blocked = (reason, hint = "") => new GuardBlock(`[pipeline-guard] Blocked: ${reason}${hint ? ` ${hint}` : ""}`)
 
-  async function onIdle(sessionId) {
+  function writeConflicts(info, s, targets) {
+    const conflicts = []
+    for (const rel of targets) {
+      const claims = conflictingClaims(info, s.rootId, rel, Date.now(), s.sessionId)
+      const inFlight = inFlightConflict(info, s.rootId, rel, s.sessionId)
+      if (claims.length) conflicts.push({ rel, source: "claim", sessions: claims.map((claim) => claim.sessionId) })
+      if (inFlight) conflicts.push({ rel, source: "in_flight", sessions: [inFlight.sessionId] })
+    }
+    return conflicts
+  }
+
+  async function reconcileConflicts(conflicts) {
+    if (typeof ctx.session.wait !== "function") return
+    const owners = new Set(conflicts.flatMap((conflict) => conflict.sessions))
+    const controller = new AbortController()
+    let timer
+    const wait = async (id) => {
+      const owner = sessions.get(id)
+      if (!owner?.pipeline || owner.activeSince === undefined) return
+      const version = owner.activityVersion
+      try {
+        await ctx.session.wait({ sessionID: id }, { signal: controller.signal })
+        if (!controller.signal.aborted && !eventStream.signal.aborted &&
+            sessions.get(id) === owner && owner.activityVersion === version && owner.activeSince !== undefined) {
+          onIdle(id)
+        }
+      } catch {
+        // Without an affirmative idle result the original conflict remains in force.
+      }
+    }
+    try {
+      await Promise.race([
+        new Promise((resolve) => { timer = setTimeout(resolve, CONFLICT_WAIT_MS) }),
+        Promise.all([...owners].map(wait)),
+      ])
+    } finally {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }
+
+  function onIdle(sessionId, at = Date.now()) {
     const s = sessions.get(sessionId)
+    const rec = roots.get(sessionId)
+    if (s?.activeSince !== undefined && at < s.activeSince) return
+    const wasBusy = s?.activeSince !== undefined || rec?.busy || s?.childRec?.busy
     releaseInFlight(sessionId)
+    cancelPermissionTimers(sessionId)
+    streaks.delete(sessionId)
+    flushSteps(sessionId)
+    if (s) {
+      s.activeSince = undefined
+      if (wasBusy) s.idleAt = at
+      s.toolEvents?.clear()
+    }
+    if (!wasBusy) return
     if (s && s.pipeline && s.rootId !== sessionId) {
       persistChild(s, false)
     }
-    const rec = roots.get(sessionId)
-    if (!rec) return
+    if (!rec?.busy) return
     rec.busy = false
+    persist(rec, true)
     try {
       const info = infoFor(rec.cwd)
       // A service started for this session (dev_serve) must not outlive its work.
-      if (info) await stopServicesOwnedBy(info, rec.sessionId)
+      if (info) void stopServicesOwnedBy(info, rec.sessionId).catch((e) => {
+        log("warn", `stopping the session's service failed: ${e.message}`)
+      })
     } catch (e) {
       log("warn", `stopping the session's service failed: ${e.message}`)
     }
@@ -511,18 +637,19 @@ export async function setupPipelineGuard(ctx, options = {}) {
     persist(rec, true)
   }
 
-  async function onRootEnded(rootId) {
+  function onRootEnded(rootId, at) {
     const root = roots.get(rootId)
     const rootSession = sessions.get(rootId)
     const info = infoFor(root?.cwd || rootSession?.directory || directory)
-    await onIdle(rootId)
     for (const [id, session] of sessions) {
-      if (id !== rootId && session.pipeline && session.rootId === rootId) persistChild(session, false)
+      if (id !== rootId && session.pipeline && session.rootId === rootId) onIdle(id, at)
     }
     if (info) deleteRootChildren(info, rootId)
   }
 
-  const offExit = onProcessExit(() => {
+  function closeRegistry() {
+    for (const request of permissionAsks.values()) clearTimeout(request.timer)
+    permissionAsks.clear()
     for (const id of steps.keys()) flushSteps(id)
     const childRoots = new Map()
     for (const [id, s] of sessions) {
@@ -534,27 +661,28 @@ export async function setupPipelineGuard(ctx, options = {}) {
     inFlightWrites.clear()
     for (const rec of roots.values()) {
       if (rec.pid !== process.pid) continue
-      const info = infoFor(rec.cwd)
-      if (info) writeSession(info, { ...rec, busy: false, updatedAt: Date.now() })
+      rec.busy = false
+      persist(rec, true)
     }
     for (const [rootId, cwd] of childRoots) {
       const info = infoFor(cwd)
       if (info && !readSession(info, rootId)) deleteRootChildren(info, rootId)
     }
-  })
+  }
+  const offExit = onProcessExit(closeRegistry)
 
   // ---------------------------------------------------------------- hooks
 
   // chat.params -> model.request
-  keep(ctx.session.hook("model.request", async (event) => {
+  keep(await ctx.session.hook("model.request", async (event) => {
     try {
       const id = event?.sessionID || event?.sessionId
-      if (!id) return
+      if (!id || (event.kind && event.kind !== "primary") || INTERNAL_AGENTS.has(event.agent)) return
       const known = sessions.get(id)
       const agent = event?.agent || (known && known.agent)
       await register(id, agent)
       const s = sessions.get(id)
-      if (s && s.pipeline && !INTERNAL_AGENTS.has(agent)) counter(id).llm++
+      if (s?.pipeline) counter(id).llm++
       touchBusy(s)
     } catch (e) {
       log("warn", `model.request: ${e.message}`)
@@ -562,7 +690,7 @@ export async function setupPipelineGuard(ctx, options = {}) {
   }))
 
   // chat.message -> prompt
-  keep(ctx.session.hook("prompt", async (event) => {
+  keep(await ctx.session.hook("prompt", async (event) => {
     try {
       const id = event?.sessionID || event?.sessionId
       if (!id) return
@@ -591,7 +719,7 @@ export async function setupPipelineGuard(ctx, options = {}) {
   }))
 
   // shell.env -> shell.create.before. No sessionID in V2: see rootsByDir.
-  keep(ctx.shell.hook("create.before", (event) => {
+  keep(await ctx.shell.hook("create.before", (event) => {
     try {
       if (!event || typeof event !== "object") return
       const matches = liveRootsFor(event.cwd)
@@ -621,7 +749,7 @@ export async function setupPipelineGuard(ctx, options = {}) {
     }
   }))
 
-  keep(ctx.tool.hook("execute.before", async (event) => {
+  keep(await ctx.tool.hook("execute.before", async (event) => {
     let s
     const id = event?.sessionID || event?.sessionId
     try {
@@ -639,23 +767,7 @@ export async function setupPipelineGuard(ctx, options = {}) {
         const reason = checkBash(args.command, role, { ...guardCtx, cwd })
         if (reason) throw blocked(reason)
         if (s.rootKnown) {
-          for (const rel of bashWriteTargets(args.command, { ...guardCtx, cwd })) {
-            const clash = conflictingClaims(guardCtx.info, s.rootId, rel, Date.now(), id)
-            if (clash.length) {
-              throw blocked(
-                `${rel} is being modified by another active opencode session (${clash.map((c) => c.sessionId).join(", ")}).`,
-                "Do not edit it now: finish the other work first or report the conflict to the orchestrator.",
-              )
-            }
-            const inFlight = inFlightConflict(guardCtx.info, s.rootId, rel, id)
-            if (inFlight) {
-              throw blocked(
-                `${rel} is being modified by another active opencode session (${inFlight.sessionId}).`,
-                "Do not edit it now: finish the other work first or report the conflict to the orchestrator.",
-              )
-            }
-            writeRels.push(rel)
-          }
+          writeRels.push(...bashWriteTargets(args.command, { ...guardCtx, cwd }))
         }
       } else if (FILE_WRITE_TOOLS.has(event.tool)) {
         for (const target of editTargets(event.tool, args)) {
@@ -664,22 +776,21 @@ export async function setupPipelineGuard(ctx, options = {}) {
           if (reason) throw blocked(`${event.tool}: ${reason}`)
           if (s.rootKnown) {
             const rel = toRel(guardCtx.info, abs)
-            const clash = rel ? conflictingClaims(guardCtx.info, s.rootId, rel, Date.now(), id) : []
-            if (clash.length) {
-              throw blocked(
-                `${rel} is being modified by another active opencode session (${clash.map((c) => c.sessionId).join(", ")}).`,
-                "Do not edit it now: finish the other work first or report the conflict to the orchestrator.",
-              )
-            }
-            const inFlight = rel ? inFlightConflict(guardCtx.info, s.rootId, rel, id) : null
-            if (inFlight) {
-              throw blocked(
-                `${rel} is being modified by another active opencode session (${inFlight.sessionId}).`,
-                "Do not edit it now: finish the other work first or report the conflict to the orchestrator.",
-              )
-            }
             if (rel) writeRels.push(rel)
           }
+        }
+      }
+      const conflicts = writeConflicts(guardCtx.info, s, writeRels)
+      if (conflicts.length) {
+        await reconcileConflicts(conflicts)
+        const clash = writeConflicts(guardCtx.info, s, writeRels)[0]
+        if (clash) {
+          const error = blocked(
+            `${clash.rel} is being modified by another active opencode session (${clash.sessions.join(", ")}).`,
+            "Wait for that session to finish or report the conflict to the orchestrator.",
+          )
+          error.conflict = { source: clash.source, sessions: clash.sessions }
+          throw error
         }
       }
       noteToolCall(id, event.tool, args)
@@ -691,12 +802,13 @@ export async function setupPipelineGuard(ctx, options = {}) {
       }
     } catch (e) {
       if (e instanceof GuardBlock) {
-        markLogged(callIdOf(event))
+        markLogged(id, callIdOf(event))
         const subject = callSubject(event.tool, event.input)
         record(id, {
           type: "guard_block", tool: event.tool, callId: callIdOf(event),
           ...(subject !== undefined ? { command: subject } : {}),
           reason: clipText(e.message.replace(/^\[pipeline-guard\] Blocked: /, ""), 400),
+          ...(e.conflict ? { conflict_source: e.conflict.source, blocking_sessions: e.conflict.sessions } : {}),
         })
         throw e
       }
@@ -704,7 +816,7 @@ export async function setupPipelineGuard(ctx, options = {}) {
     }
   }))
 
-  keep(ctx.tool.hook("execute.after", async (event) => {
+  keep(await ctx.tool.hook("execute.after", async (event) => {
     const id = event?.sessionID || event?.sessionId
     const tool = event?.tool
     const args = event?.input && typeof event.input === "object" ? event.input : {}
@@ -712,8 +824,9 @@ export async function setupPipelineGuard(ctx, options = {}) {
     releaseInFlight(id, callId)
     try {
       const s = sessions.get(id)
-      if (s && s.pipeline && !(callId && loggedCalls.has(callId))) {
-        markLogged(callId)
+      s?.toolEvents?.delete(callId)
+      if (s && s.pipeline && !(callId && loggedCalls.has(callKey(id, callId)))) {
+        markLogged(id, callId)
         const subject = callSubject(tool, args)
         const meta = event?.result?.metadata && typeof event.result.metadata === "object" ? event.result.metadata : {}
         const exit = Number.isInteger(meta.exit) ? meta.exit : Number.isInteger(meta.exitCode) ? meta.exitCode : undefined
@@ -722,8 +835,8 @@ export async function setupPipelineGuard(ctx, options = {}) {
           type: "tool", tool, callId, ok: !failed,
           ...(subject !== undefined ? { command: subject } : {}),
           ...(exit !== undefined ? { exit } : {}),
-          ...(failed ? { error: clipText(event.error ?? (exit !== undefined ? `exit ${exit}` : undefined)) } : {}),
-          ...(failed && isDenialText(event.error) ? { denied: true } : {}),
+          ...(failed ? { error: clipText(errorText(event.error) ?? (exit !== undefined ? `exit ${exit}` : undefined)) } : {}),
+          ...(failed && isDenialText(errorText(event.error)) ? { denied: true } : {}),
         })
       }
     } catch {
@@ -755,7 +868,7 @@ export async function setupPipelineGuard(ctx, options = {}) {
             const child = s.childRec || persistChild(s, true)
             if (child) {
               child.files ||= {}
-              if (!child.files[rel]) {
+              if (child.busy && !child.files[rel]) {
                 child.files[rel] = now
                 childChanged = true
               }
@@ -770,83 +883,60 @@ export async function setupPipelineGuard(ctx, options = {}) {
     }
   }))
 
-  // permission.evaluate runs only for allow/ask (explicit deny never reaches it).
-  keep(ctx.permission.hook("evaluate", (event) => {
-    try {
-      const id = event?.sessionID
-      const s = id ? sessions.get(id) : null
-      if (!s || !s.pipeline) return
-      if (event.effect && event.effect !== "ask") return
-      const resources = Array.isArray(event.resources)
-        ? event.resources
-        : event.resources === undefined || event.resources === null ? [] : [event.resources]
-      record(id, {
-        type: "permission", event: "permission.asked",
-        permission: event.action || null,
-        pattern: resources.length ? clipText(resources.join(" | ")) : null,
-        callId: event.metadata?.callID || event.metadata?.callId || null,
-        decision: null,
-      })
-    } catch (e) {
-      log("warn", `permission.evaluate: ${e.message}`)
+  function onEvent(event) {
+    const { type, data = {} } = event
+    if (type === "permission.asked" || type === "permission.replied") {
+      onPermissionEvent(type, data)
+      return
     }
-  }))
+    if (type === "message.part.updated") {
+      onPartUpdated(data)
+      return
+    }
+    if (type === "session.tool.input.started" || type === "session.tool.called" ||
+        type === "session.tool.failed" || type === "session.tool.success") {
+      onNativeToolEvent(type, data)
+      return
+    }
 
-  keep(ctx.event.subscribe({}, async (payload) => {
+    const id = data.sessionID
+    if (!id) return
+    const at = Number.isFinite(event.created) ? event.created : Date.now()
+    const s = sessions.get(id)
+    if (type === "session.error" || type === "session.execution.failed") {
+      record(id, { type: "session_error", error: clipText(errorText(data.error)) })
+    }
+    if (type === "session.execution.started" || (type === "session.status" && data.status?.type === "busy")) {
+      if (s?.pipeline && (s.idleAt === undefined || at > s.idleAt)) touchBusy(s, at)
+      return
+    }
+    const deleted = type === "session.deleted"
+    if (deleted || EXECUTION_END_EVENTS.has(type) || type === "session.idle" ||
+        (type === "session.status" && data.status?.type === "idle")) {
+      if (s?.activeSince !== undefined && at < s.activeSince) return
+      onIdle(id, at)
+      if (deleted && roots.has(id)) onRootEnded(id, at)
+    }
+  }
+
+  const readEvents = async () => {
     try {
-      const event = payload && payload.event ? payload.event : payload
-      if (!event) return
-      const type = event.type
-      const props = event.properties || {}
-      const id = props.sessionID || props.sessionId
-      if (typeof type === "string" && type.startsWith("permission.")) {
-        onPermissionEvent(type, props)
-        return
-      }
-      if (type === "message.part.updated") {
-        onPartUpdated(props)
-        return
-      }
-      if (type === "session.error" && id) {
-        const err = props.error
-        const text = err && (err.data && err.data.message ? err.data.message : err.message || err.name)
-        record(id, { type: "session_error", error: clipText(text || JSON.stringify(err ?? null)) })
-      }
-      const idle = (type === "session.idle" && id) || (type === "session.status" && id && props.status && props.status.type === "idle")
-      if (idle) {
-        flushSteps(id)
-        streaks.delete(id)
-      }
-      const ended = type === "session.deleted" || type === "session.end" || type === "session.ended" || type === "session.closed"
-      if (ended) {
-        const endedId = id || (props.info && typeof props.info.id === "string" ? props.info.id : undefined)
-        if (endedId) {
-          streaks.delete(endedId)
-          releaseInFlight(endedId)
-          const endedSession = sessions.get(endedId)
-          if (endedSession && endedSession.pipeline && endedSession.rootId !== endedId) persistChild(endedSession, false)
-          const root = roots.get(endedId)
-          const info = infoFor(root?.cwd || endedSession?.directory || directory)
-          const persistedRoot = info && readSession(info, endedId)
-          if (root || (endedSession?.pipeline && endedSession.rootId === endedId) || persistedRoot?.rootId === endedId) {
-            await onRootEnded(endedId)
-          }
+      for await (const event of ctx.event.subscribe({ signal: eventStream.signal })) {
+        if (eventStream.signal.aborted) break
+        try {
+          onEvent(event)
+        } catch (e) {
+          log("warn", `event: ${e.message}`)
         }
       }
-      if (type === "session.idle" && id) await onIdle(id)
-      else if (type === "session.status" && id && props.status && props.status.type === "idle") await onIdle(id)
-      else if (type === "session.status" && id && props.status && props.status.type === "busy") {
-        const s = sessions.get(id)
-        if (s && s.pipeline) touchBusy(s)
-      }
     } catch (e) {
-      log("warn", `event: ${e.message}`)
+      if (!eventStream.signal.aborted) log("warn", `event stream: ${e.message}`)
     }
-  }))
+  }
 
   // The compaction payload shape is not pinned. Inject into an existing array field only; if none
   // exists, log and fail open instead of guessing a new shape.
-  keep(ctx.session.hook("compaction", (event) => {
+  keep(await ctx.session.hook("compaction", (event) => {
     try {
       const id = event?.sessionID || event?.sessionId
       const s = sessions.get(id)
@@ -873,16 +963,21 @@ export async function setupPipelineGuard(ctx, options = {}) {
     }
   }))
 
-  return () => {
+  const events = readEvents()
+  return async () => {
+    if (eventStream.signal.aborted) return
+    eventStream.abort()
+    offExit()
     streaks.clear()
+    closeRegistry()
     for (const dispose of disposers.splice(0)) {
       try {
-        dispose()
+        await dispose()
       } catch {
         /* ignore */
       }
     }
-    offExit()
+    await events
   }
 }
 

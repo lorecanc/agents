@@ -474,8 +474,28 @@ test("pipeline_state exposes recorded activity next to the unchanged fields", as
   assert.deepEqual(a.per_agent["x-pipeline-ops"], { tool_calls: 1, errors: 0, denied: 0, guard_blocks: 1, sessions: 1 })
   assert.deepEqual(a.denied.map((d) => [d.agent, d.command, d.reason]), [["x-pipeline-executor", "docker ps", "The user rejected permission"]])
   assert.deepEqual(a.guard_blocks.map((b) => b.command), ["git push"])
+  assert.equal(a.guard_blocks_total, 1)
+  assert.equal(a.denied_total, 1)
   assert.deepEqual(a.errors, { total: 1, by_tool: { bash: 1 } })
   assert.deepEqual(a.subagents.find((s) => s.session === "ses_a"), { session: "ses_a", agent: "x-pipeline-executor", tool_calls: 2, llm_calls: 3 })
+})
+
+test("dev_verify serializes a shared resource and honors a named check's configured timeout", async () => {
+  const dir = mkRepo({
+    verify: {
+      test_full: 'mkdir "$PWD/verify-resource" && sleep 0.1 && rmdir "$PWD/verify-resource"',
+      build: 'node -e "setTimeout(() => {}, 5000)"',
+    },
+    timeouts: { test_full: 4, build: 0.05 },
+  })
+  const results = await Promise.all(["ses_first", "ses_second"].map((sessionID) =>
+    call("dev_verify", { checks: ["test_full"] }, { ...ctx(dir), sessionID }),
+  ))
+  assert.deepEqual(results.map((result) => result.status), ["pass", "pass"])
+  const timedOut = await call("dev_verify", { checks: ["build"] }, ctx(dir))
+  assert.equal(timedOut.results[0].status, "timeout")
+  assert.equal(timedOut.results[0].failure_class_hint, "timeout")
+  assert.match(timedOut.results[0].note, /0\.05s/)
 })
 
 test("dev_env tool returns the environment report as JSON", async () => {
