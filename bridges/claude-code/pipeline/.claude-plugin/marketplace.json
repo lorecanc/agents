@@ -1,0 +1,13 @@
+{
+  "name": "pipeline-local",
+  "description": "Local marketplace: Pipeline agents bridged from OpenCode (pipeline)",
+  "owner": {
+    "name": "manage-agents"
+  },
+  "plugins": [
+    {
+      "name": "pipeline",
+      "source": "."
+    }
+  ]
+}

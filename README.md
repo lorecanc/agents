@@ -37,7 +37,7 @@ manage-agents status
 `manage-agents update` moves to the latest commit of the catalog; `manage-agents uninstall <pack>` removes a pack and
 the dependencies nothing else needs. Your own keys in `opencode.json` are never touched.
 
-Pipeline is available for [Claude Code](bridges/claude-code/decent-pipeline/README.md) and [Codex](bridges/codex/decent-pipeline/README.md).
+Pipeline is available for [Claude Code](bridges/claude-code/pipeline/README.md) and [Codex](bridges/codex/pipeline/README.md).
 Codex also supports [Flow](bridges/codex/flow/README.md) and the [Artcraft skills and MCP servers](bridges/codex/artcraft/README.md).
 To install all three into your personal Codex profile, run:
 
@@ -53,7 +53,7 @@ external research and documentation lookup use GPT-6 Luna. Other specialists use
 Both fixed models use medium reasoning effort. Regenerate each Codex project from the catalog root with the following commands.
 
 ```sh
-manage-agents --no-auto-commit bridge --pack pipeline --target codex --name decent-pipeline
+manage-agents --no-auto-commit bridge --pack pipeline --target codex --name pipeline
 manage-agents --no-auto-commit bridge --pack flow --target codex --name flow
 manage-agents --no-auto-commit bridge --pack artcraft --target codex --name artcraft
 ```
