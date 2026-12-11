@@ -58,6 +58,7 @@ Use the full repository-scoped file toolset: `Edit`, `Write`, `apply_patch`, `pa
 - Prefer editing existing code.
 - Preserve existing style and conventions.
 - When you write user-facing text in Italian, load the `italiano-decente` skill; for the copy, metadata or SEO markup of public web pages, load `seo-copywriting` too.
+- If a task records open work on the Backlog.md board, load `backlog-md` (board present) or `backlog-bootstrap` (none yet) before touching `backlog/`; create and update tasks through the CLI, never by hand-editing the files. The board files and the `AGENTS.md` block the init writes are part of your assigned files.
 - If the plan is wrong or context is missing, stop and report instead of guessing.
 - Do NOT modify, refactor, rename, or "improve" code blocks that are unrelated to the current task. If you notice something wrong elsewhere, report it in your output — do not fix it. Scope discipline is non-negotiable.
 - When adding comments, keep them small and to the point. Comments explain *what* the code does and *why* a decision was made. They never explain *how* (the code itself shows how). Do not add decorative, redundant, or self-evident comments (e.g., `// increment counter` before `counter++`).

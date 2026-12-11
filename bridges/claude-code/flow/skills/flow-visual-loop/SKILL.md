@@ -19,16 +19,17 @@ Writing UI without rendering it is guessing. This loop closes the gap between th
    workspace, `command` (using `${PORT}`), and any readiness options. If the app needs declared
    services with auto-detected startup, pass the discovered command explicitly with
    `with_services: true`; the auto-detected command alone won't start them.
-2. If it cannot start (`env` or `harness` class), try once to fix the obvious cause (a missing install, the wrong workspace). For static HTML, give the reviewer a `file://` URL. If nothing can render, report `UNVERIFIED: <reason>`.
+2. If it cannot start (`env` or `harness` class), try once to fix the obvious cause (a missing install, the wrong workspace). For static HTML, serve the directory over localhost — a `dev_serve` command such as `python3 -m http.server ${PORT}` in the directory — and pass that URL; the Paseo browser rejects `file://`, so use a `file://` URL only when the session's browser is Chrome DevTools. If nothing can render, report `UNVERIFIED: <reason>`.
 3. Do not start dev servers with raw `npm run dev &`; they outlive the session.
 
 ## 1. Look
 
 Inspect screenshots attached directly by the user yourself and summarize relevant details in the
 brief. Delegate screenshot capture and all other visual review to `flow-eye`, even if your model
-can see images. Use Chrome DevTools directly only for non-image checks such as DOM and console
-inspection. Give `flow-eye` the URL and routes, the brief, what changed, paths for any reference
-images not already attached, and a small batch of viewport/state pairs.
+can see images. Use the session's default browser directly (skill `paseo-browser`) only for
+non-image checks such as DOM and console inspection. Give `flow-eye` the URL and routes, the brief,
+what changed, paths for any reference images not already attached, and a small batch of
+viewport/state pairs.
 Pick viewports from the supported devices and actual breakpoints, including both sides of a layout
 transition the change could break. Start each batch in a new session without `sessionID`. Use
 separate pages for independent reviews, and run batches in sequence if they share a managed dev
@@ -53,7 +54,11 @@ Use `dev_serve` again for direct textual checks if the reviewer stopped its serv
 server you started.
 
 - The console has no errors or warnings caused by the change.
-- Run `lighthouse_audit` (accessibility category) when the page is user-facing and the server is up. Fix contrast and label issues.
+- Run `lighthouse_audit` (accessibility category) when the page is user-facing, the server is up
+  and Chrome DevTools is the session's browser; with the Paseo browser, cover the same ground with
+  `paseo_browser_snapshot` and a keyboard pass via `paseo_browser_keypress`. Fix contrast and label
+  issues. Any final check the session's browser cannot perform is reported unverified, never as a
+  pass.
 - For keyboard checks, press Tab through the main flow and make sure focus is visible and the order is logical.
 - Use the feature, not just the screenshot: click through the golden path, trigger the edge cases (empty input, long text, an error response) and glance at the neighbouring features the change could have broken.
 - Run `dev_serve` with `action: "stop"` when done if you started the server.

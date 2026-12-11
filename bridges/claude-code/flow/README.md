@@ -129,6 +129,8 @@ Invoke a generated skill with its plugin-scoped name:
 - `/flow:flow-plan`
 - `/flow:flow-review`
 - `/flow:flow-simplify`
+- `/flow:backlog-bootstrap`
+- `/flow:backlog-md`
 - `/flow:chrome-devtools`
 - `/flow:chrome-devtools-a11y-debugging`
 - `/flow:chrome-devtools-debug-optimize-lcp`
@@ -142,6 +144,7 @@ Invoke a generated skill with its plugin-scoped name:
 - `/flow:flow-testing`
 - `/flow:flow-visual-loop`
 - `/flow:italiano-decente`
+- `/flow:paseo-browser`
 - `/flow:seo-copywriting`
 
 ## Marketplace and registration

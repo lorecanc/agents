@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "flow",
   "version": "1.0.0",
-  "description": "Codex workflows translated from an OpenCode pack (7 agents, 31 skills).",
+  "description": "Codex workflows translated from an OpenCode pack (7 agents, 34 skills).",
   "author": {
     "name": "manage-agents"
   }

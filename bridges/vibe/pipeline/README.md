@@ -113,7 +113,7 @@ Tools registered at runtime by those plugins: `dev_env` (`plugins/dev-tools`), `
 
 What each agent loses compared with the OpenCode source. Vibe hands a spawned subagent builtin file and process tools only, never with broader permissions than the parent agent:
 
-- **chrome-devtools**: no shell (the source denies it); plugin tools `dev_serve`, `dev_verify`, `pipeline_state`: no Vibe equivalent.
+- **browser**: no shell (the source denies it); MCP servers `chrome-devtools`: unavailable to a spawned child, the main agent must pass the facts; plugin tools `dev_serve`, `dev_verify`, `pipeline_state`: no Vibe equivalent.
 - **code-reviewer**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_verify`, `pipeline_state`: no Vibe equivalent.
 - **critic**: shell needs approval: start the session with `--auto-approve`, or a spawned child cannot approve it; plugin tools `dev_verify`, `pipeline_state`: no Vibe equivalent.
 - **docs-grounding**: no shell (the source denies it); plugin tools `pipeline_state`: no Vibe equivalent.
@@ -223,7 +223,7 @@ Vibe agent files narrow tool use with `[tools.<name>] permission = "ask" | "neve
 
 ## Agents
 
-- **chrome-devtools** (spawn as `pipeline:chrome-devtools`, safety `safe`, model: deepseek-v4-1-flash-1017): Frontend debugging and visual validation agent. Uses Chrome DevTools for performance audits, a11y testing, layout verification, and console error detection. Called in the frontend lane before and after code changes. Can start the project's service itself with dev_serve.
+- **browser** (spawn as `pipeline:browser`, safety `safe`, model: deepseek-v4-1-flash-1017): Browser validation and frontend diagnostics agent. Drives the session's default browser, Paseo's built-in (paseo_browser_* tools) inside Paseo, Chrome DevTools MCP otherwise. Visual verification, performance and a11y checks, layout and console inspection. Can start the service with dev_serve.
 - **code-reviewer** (spawn as `pipeline:code-reviewer`, safety `neutral`, model: deepseek-v4-1-flash-1017): Reviews code changes for correctness, simplicity, maintainability, regressions, and security. Does not implement by default.
 - **critic** (spawn as `pipeline:critic`, safety `neutral`, model: deepseek-v4-1-flash-1017): Final validation agent for complex work. Checks whether the result satisfies the original request without overengineering.
 - **docs-grounding** (spawn as `pipeline:docs-grounding`, safety `safe`, model: deepseek-v4-1-flash-1017): Fetches and summarizes external library documentation to ground the planner and executor in real APIs. Does not edit files.
@@ -257,11 +257,12 @@ Vibe agent files narrow tool use with `[tools.<name>] permission = "ask" | "neve
 - [mcp] disabled server 'cloud-sql' was emitted because translated agents require it
 - [mcp] disabled server 'cloud-storage' was emitted because translated agents require it
 - [mcp] disabled server 'cloud-cli' was emitted because translated agents require it
-- pipeline-chrome_devtools.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
-- pipeline-chrome_devtools.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
-- pipeline-chrome_devtools.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
-- pipeline-chrome_devtools.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
-- pipeline-chrome_devtools.md: 'steps' has no per-agent Vibe equivalent; ignored
+- pipeline-browser.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
+- pipeline-browser.md: permission 'lsp' has no per-agent Vibe equivalent; dropped
+- pipeline-browser.md: permission 'webfetch' has no per-agent Vibe equivalent; dropped
+- pipeline-browser.md: permission 'websearch' has no per-agent Vibe equivalent; dropped
+- pipeline-browser.md: references MCP server(s) chrome-devtools; spawned Vibe subagents have no MCP or connector tools, so the main agent must gather those facts and pass them in the delegation message
+- pipeline-browser.md: 'steps' has no per-agent Vibe equivalent; ignored
 - pipeline-code_reviewer.md: Vibe cannot enforce the source resource restrictions for 'bash'; each use requires approval
 - pipeline-code_reviewer.md: permission 'external_directory' has no per-agent Vibe equivalent; dropped
 - pipeline-code_reviewer.md: permission 'lsp' has no per-agent Vibe equivalent; dropped

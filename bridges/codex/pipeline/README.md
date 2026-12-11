@@ -145,7 +145,7 @@ Codex applies sandbox and approval policy to the whole session. Per-command and 
 
 ## Agents
 
-- **pipeline-chrome-devtools** (gpt-6.1-terra, medium): Frontend debugging and visual validation agent. Uses Chrome DevTools for performance audits, a11y testing, layout verification, and console error detection. Called in the frontend lane before and after code changes. Can start the project's service itself with dev_serve.
+- **pipeline-browser** (gpt-6.1-terra, medium): Browser validation and frontend diagnostics agent. Drives the session's default browser, Paseo's built-in (paseo_browser_* tools) inside Paseo, Chrome DevTools MCP otherwise. Visual verification, performance and a11y checks, layout and console inspection. Can start the service with dev_serve.
 - **pipeline-code-reviewer** (gpt-6.1-terra, medium): Reviews code changes for correctness, simplicity, maintainability, regressions, and security. Does not implement by default.
 - **pipeline-critic** (gpt-6.1-terra, medium): Final validation agent for complex work. Checks whether the result satisfies the original request without overengineering.
 - **pipeline-docs-grounding** (gpt-6-luna, medium): Fetches and summarizes external library documentation to ground the planner and executor in real APIs. Does not edit files.
@@ -184,7 +184,7 @@ Codex applies sandbox and approval policy to the whole session. Per-command and 
 - [mcp] emitted required server 'cloud-storage' although its permissions deny tools ('create_bucket', 'delete_bucket', 'delete_object', 'read_text', 'write_text'); the portable mcp.json cannot enforce these denies, so the deny is not enforceable and access is wider than the source agents
 - [mcp] disabled server 'cloud-storage' was emitted because translated agents require it
 - [mcp] disabled server 'cloud-cli' was emitted because translated agents require it
-- pipeline-chrome_devtools.md: Codex does not apply per-agent permission restrictions; documented them in the developer_instructions Permissions section
+- pipeline-browser.md: Codex does not apply per-agent permission restrictions; documented them in the developer_instructions Permissions section
 - pipeline-code_reviewer.md: Codex does not apply per-agent permission restrictions; documented them in the developer_instructions Permissions section
 - pipeline-critic.md: Codex does not apply per-agent permission restrictions; documented them in the developer_instructions Permissions section
 - pipeline-docs_grounding.md: Codex does not apply per-agent permission restrictions; documented them in the developer_instructions Permissions section
@@ -218,7 +218,7 @@ Codex applies sandbox and approval policy to the whole session. Per-command and 
 - [commands] 'pipeline-research': 'agent' has no portable skill equivalent; ignored
 - [commands] 'pipeline-research': '$ARGUMENTS' stays literal; Codex skills do not expand command arguments
 - [skills] exported the pipeline-ops agent prompt as pipeline-ops-agent to preserve other skills
-- [pipeline-chrome_devtools.md] model assignment source: default
+- [pipeline-browser.md] model assignment source: default
 - [pipeline-frontend_specialist.md] model assignment source: default
 - [pipeline-hitl.md] model assignment source: default
 - [pipeline-kotlin_specialist.md] model assignment source: default

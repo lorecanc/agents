@@ -112,7 +112,7 @@ For each bug being fixed, specify:
 
 The planner output must make it clear to the tester agent exactly what to write for the Red phase, and to the executor exactly what behavior must change for the Green phase.
 
-If the bug cannot be reproduced with an automated test (e.g., visual-only, environment-specific), explicitly state why and propose an alternative verification method. The orchestrator accepts this alternative in place of the Red/Green test, so make it concrete: who runs it (tester, ops, or chrome_devtools), the exact check, and the expected observation.
+If the bug cannot be reproduced with an automated test (e.g., visual-only, environment-specific), explicitly state why and propose an alternative verification method. The orchestrator accepts this alternative in place of the Red/Green test, so make it concrete: who runs it (tester, ops, or the browser agent), the exact check, and the expected observation.
 
 ### Phase 6 — Escalation signals
 Flag when `@pipeline-reasoner` is needed:

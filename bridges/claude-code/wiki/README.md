@@ -83,7 +83,10 @@ Claude Code plugin agents only accept a `tools:` list: the bridge emits `Bash` f
 Invoke a generated skill with its plugin-scoped name:
 
 - `/wiki:wiki`
+- `/wiki:backlog-bootstrap`
+- `/wiki:backlog-md`
 - `/wiki:italiano-decente`
+- `/wiki:paseo-browser`
 - `/wiki:seo-copywriting`
 - `/wiki:wiki-conventions`
 - `/wiki:wiki-navigate`

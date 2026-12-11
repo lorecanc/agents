@@ -46,8 +46,8 @@ These servers are declared by the generated plugin. `npx` entries are fetched on
 
 | Server | Required by | Setup |
 |---|---|---|
-| `codebase-memory-mcp` | `chrome-devtools`, `code-reviewer`, `critic`, `docs-grounding`, `executor`, `explorer`, `fast-lane`, `frontend-specialist`, `hitl`, `kotlin-specialist`, `multimodal`, `ops`, `orchestrator`, `planner`, `reasoner`, `refactorer`, `security-auditor`, `swift-specialist`, `tester` | Install `codebase-memory-mcp` and verify it with `command -v codebase-memory-mcp`. [Installation guide](https://github.com/DeusData/codebase-memory-mcp#quick-start). |
-| `chrome-devtools` | `chrome-devtools` | Automatic via `npx -y chrome-devtools-mcp@1.16.0 --headless --no-usage-statistics`; requires Node.js, npm, and network access. |
+| `codebase-memory-mcp` | `browser`, `code-reviewer`, `critic`, `docs-grounding`, `executor`, `explorer`, `fast-lane`, `frontend-specialist`, `hitl`, `kotlin-specialist`, `multimodal`, `ops`, `orchestrator`, `planner`, `reasoner`, `refactorer`, `security-auditor`, `swift-specialist`, `tester` | Install `codebase-memory-mcp` and verify it with `command -v codebase-memory-mcp`. [Installation guide](https://github.com/DeusData/codebase-memory-mcp#quick-start). |
+| `chrome-devtools` | `browser` | Automatic via `npx -y chrome-devtools-mcp@1.16.0 --headless --no-usage-statistics`; requires Node.js, npm, and network access. |
 | `XcodeBuildMCP` | `swift-specialist` | Automatic via `npx -y xcodebuildmcp@2.7.0 mcp`; requires Node.js, npm, and network access. |
 | `shadcn` | `frontend-specialist` | Automatic via `npx -y shadcn@4.24.1 mcp`; requires Node.js, npm, and network access. |
 | `cupertino` | `swift-specialist` | Install `cupertino` and verify it with `command -v cupertino`. [Installation guide](https://aleahim.com/blog/cupertino-09-release/). |
@@ -202,6 +202,8 @@ Invoke a generated skill with its plugin-scoped name:
 - `/pipeline:pipeline-ops`
 - `/pipeline:pipeline-refactor`
 - `/pipeline:pipeline-research`
+- `/pipeline:backlog-bootstrap`
+- `/pipeline:backlog-md`
 - `/pipeline:chrome-devtools`
 - `/pipeline:chrome-devtools-a11y-debugging`
 - `/pipeline:chrome-devtools-debug-optimize-lcp`
@@ -209,6 +211,7 @@ Invoke a generated skill with its plugin-scoped name:
 - `/pipeline:chrome-devtools-troubleshooting`
 - `/pipeline:code-review-antipatterns`
 - `/pipeline:italiano-decente`
+- `/pipeline:paseo-browser`
 - `/pipeline:seo-copywriting`
 
 ## Marketplace and registration
@@ -236,7 +239,7 @@ claude --plugin-dir './bridges/claude-code/pipeline' --agent pipeline:orchestrat
 
 ## Agents
 
-- **chrome-devtools**: Frontend debugging and visual validation agent. Uses Chrome DevTools for performance audits, a11y testing, layout verification, and console error detection. Called in the frontend lane before and after code changes. Can start the project's service itself with dev_serve.
+- **browser**: Browser validation and frontend diagnostics agent. Drives the session's default browser, Paseo's built-in (paseo_browser_* tools) inside Paseo, Chrome DevTools MCP otherwise. Visual verification, performance and a11y checks, layout and console inspection. Can start the service with dev_serve.
 - **code-reviewer**: Reviews code changes for correctness, simplicity, maintainability, regressions, and security. Does not implement by default.
 - **critic**: Final validation agent for complex work. Checks whether the result satisfies the original request without overengineering.
 - **docs-grounding**: Fetches and summarizes external library documentation to ground the planner and executor in real APIs. Does not edit files.

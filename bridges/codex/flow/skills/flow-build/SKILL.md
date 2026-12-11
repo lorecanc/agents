@@ -33,6 +33,7 @@ parallelism and fresh eyes, not a chain of command. Follow the repository's `AGE
    - `flow-security` for auth, input, files, shell, network, crypto or secrets;
    - `flow-testing` for bugs and new logic;
    - `flow-swift` or `flow-kotlin` for mobile;
+   - `paseo-browser` before opening any page in a browser;
    - `italiano-decente` for any text in Italian (UI copy, docs, messages, commit bodies);
    - `seo-copywriting` for the copy, metadata or SEO markup of public web pages.
 5. **Verify.** Run the relevant tests, typecheck and lint (`dev_verify` or the project's
@@ -44,8 +45,10 @@ parallelism and fresh eyes, not a chain of command. Follow the repository's `AGE
    workspace and start command in the repository, then pass `workspace`, `command` (using `${PORT}`),
    and any applicable `ready_path`, `ready_url` or `ready_timeout_s` directly to
    `dev_serve({ action: "start", ... })` when starting the app for direct checks. For web UI, use
-   `flow-visual-loop`. For native UI, use the platform build and simulator or device. Delegate
-   visual checks as described under *UI work*. Fix what fails and recheck.
+   `flow-visual-loop`, with the session's default browser: Paseo's built-in browser when its
+   `paseo_browser_*` tools are present, Chrome DevTools otherwise (skill `paseo-browser`). For native UI,
+   use the platform build and simulator or device. Delegate visual checks as described under
+   *UI work*. Fix what fails and recheck.
 6. **Review (non-trivial changes).** See *Review gate*.
 7. **Report.** Give a short summary (see *Final message*).
 
@@ -123,7 +126,10 @@ Use this decision rule:
 - **Match the surroundings:** naming, file layout, error handling, comment density, formatting. Code
   should read as if the same team wrote it.
 - Make complete changes. Leave no TODOs, stubs, `console.log` or debug output, commented-out code or
-  half-migrated call sites. Update the tests and docs that the change makes stale.
+  half-migrated call sites. Update the tests and docs that the change makes stale. When work must
+  stay open, record it on the project's board instead of in the code: skill `backlog-md` when the
+  repository has a board, `backlog-bootstrap` to create one with a sweep of open items when it
+  does not. The task carries the `file:line` and the rationale; the code stays clean.
 - Handle errors deliberately at the boundaries. Do not swallow exceptions or add defensive checks for
   impossible states.
 - Add a dependency only when it clearly beats a few lines of code, and say why.
@@ -238,7 +244,7 @@ first. Cover:
   relevant output;
 - review outcome (if run);
 - the reading you took and the choices you made that the user may want to redirect;
-- anything left.
+- anything left, with the backlog task IDs that record it.
 
 Write plainly: one idea per sentence, no names you invented during the session, code identifiers only
 where the reader has to go, numbers in a short list or table. No headers for short answers, no
@@ -270,6 +276,7 @@ Codex applies its sandbox and approval policy to the whole session, not to indiv
   - `task` `*`: deny
   - `codebase-memory-mcp_delete_project`: deny
   - `chrome-devtools_take_screenshot`: deny
+  - `paseo_browser_screenshot`: deny
 
 ## Delegation targets
 
