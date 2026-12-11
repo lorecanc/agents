@@ -1,10 +1,10 @@
 ---
-description: Run an isolated, evidence-based Chrome DevTools audit and return a diagnostic report.
+description: Run an isolated, evidence-based browser audit in the session's default browser (Paseo inside Paseo, Chrome DevTools otherwise) and return a diagnostic report.
 agent: chrome-devtools
 subagent: true
 ---
 
-Audit the following URL, component, or issue with Chrome DevTools:
+Audit the following URL, component, or issue in the session's default browser:
 
 $ARGUMENTS
 
@@ -18,10 +18,10 @@ Before inspecting, identify:
 4. Initial hypothesis: what is the likely cause?
 5. Expected output: what must the final response contain?
 
-Then follow the DevTools workflow:
+Then follow the browser workflow:
 
-- Load the skill that matches the problem domain from the agent's skill table.
-- Gather relevant evidence with the available DevTools tools: snapshots, screenshots, traces, console messages, and network logs.
+- Load the `paseo-browser` skill to pick the session's default browser, then load the skill that matches the problem domain from the agent's skill table.
+- Gather relevant evidence with the selected browser's tools: snapshots, screenshots, traces, console messages, and network logs. Report which browser you used; checks the Paseo browser cannot perform (traces, heap, Lighthouse) stay Chrome DevTools or are marked unverified.
 - Explain the findings, likely root cause, and concrete recommended fix.
 - Be explicit about uncertainty or evidence you could not collect.
 

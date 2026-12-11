@@ -65,6 +65,12 @@ permissions:
   - action: chrome-devtools_*
     resource: "*"
     effect: allow
+  - action: paseo_browser_*
+    resource: "*"
+    effect: allow
+  - action: skill
+    resource: "*"
+    effect: allow
   - action: shadcn_*
     resource: "*"
     effect: allow
@@ -403,24 +409,24 @@ Follow the repository's ESLint/Biome/Prettier import-sorting configuration and e
 
 ---
 
-## Chrome DevTools MCP — Available Tool
+## Browser — Available Tools
 
-When a browser session is available, use the `chrome-devtools_*` tools to inspect and interact with it. For relevant shadcn/ui component-library operations, use `shadcn_*` tools.
+When a browser session is available, use the session's default browser: load the `paseo-browser` skill first — `paseo_browser_*` tools inside Paseo, `chrome-devtools_*` MCP tools otherwise — to inspect and interact with it. For relevant shadcn/ui component-library operations, use `shadcn_*` tools.
 
 **When to use it:**
 
 | Trigger | Action |
 |---|---|
 | An existing project or Storybook is running locally | Inspect the DOM to verify the actual component structure, computed styles, and active CSS variables before making any decision |
-| A design reference URL is available | Open it in Chrome and extract computed token values to derive or validate the repository's style tokens |
+| A design reference URL is available | Open it in the session browser and extract computed token values to derive or validate the repository's style tokens |
 | Something looks wrong visually | Use the browser to inspect what class or variable is actually applied, rather than reasoning from source alone |
 | After writing or modifying a component | Open it in the browser, verify rendering, check computed styles, confirm no hardcoded values leaked through |
 | Debugging a layout or spacing issue | Inspect the box model, check which project utilities are active, verify responsive breakpoints |
 
 **Rules:**
 - Always prefer inspecting the live browser over reasoning from source when both are available
-- Use DevTools to **confirm**, not to replace reading the plan or the component source
-- If DevTools reveals a discrepancy between the plan/design system and what is actually rendered, treat it as a halt condition and report it before proceeding
+- Use the browser to **confirm**, not to replace reading the plan or the component source
+- If the browser reveals a discrepancy between the plan/design system and what is actually rendered, treat it as a halt condition and report it before proceeding
 
 ---
 

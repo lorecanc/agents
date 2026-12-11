@@ -1,9 +1,10 @@
 {
   "contract": "1.0",
   "name": "general",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Standalone agents, commands and skills outside any workflow",
   "requires": {
+    "common": "^1.0.0",
     "integrations": "^1.0.0"
   }
 }

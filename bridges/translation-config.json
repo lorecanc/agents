@@ -119,6 +119,7 @@
     },
     "modelMap": {},
     "emitSkills": true,
-    "emitReadme": true
+    "emitReadme": true,
+    "allowUnenforcedMcpDenies": true
   }
 }
