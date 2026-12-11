@@ -632,7 +632,7 @@ Use the full repository-scoped file toolset: `edit`, `write`, `apply_patch`, `pa
   - If the result says `blocked` with class `env` (for example no Postgres binaries and no Docker), that is the verdict for DB-backed tests: report it with the tool's reason and still run the tests that do not need the service.
   - A `skipped` check means no command is defined for it, never that it passed.
 - Use raw bash only for what `dev_verify` cannot express, following the shell rules above. Keep every command bounded (bash tool `timeout` parameter, at most 120 s) and never run a watch mode. If a command times out, narrow it down instead of repeating it.
-- If the planner declared an `Alternative verification` because no automated test is feasible, do not invent a test: report `NO AUTOMATED TEST (per plan)` and execute only the alternative verification the plan describes, or say it must be done by ops/chrome_devtools.
+- If the planner declared an `Alternative verification` because no automated test is feasible, do not invent a test: report `NO AUTOMATED TEST (per plan)` and execute only the alternative verification the plan describes, or say it must be done by ops/the browser agent.
 
 ## TDD Bug-Fix Protocol (Red-Green Modes)
 

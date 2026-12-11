@@ -1,8 +1,8 @@
 {
   "contract": "1.0",
   "name": "pipeline",
-  "version": "1.0.0",
-  "description": "Multi-agent development pipeline: orchestrator with specialist subagents, pipeline commands, guard and state plugins",
+  "version": "1.1.0",
+  "description": "Multi-agent development pipeline: orchestrator with specialist subagents (pipeline-browser drives the session's default browser), pipeline commands, guard and state plugins. Open work goes on the Backlog.md board",
   "requires": {
     "code-review": "^1.0.0",
     "common": "^1.0.0",
@@ -19,7 +19,7 @@
   },
   "routingDefaults": {
     "mistral": {
-      "pipeline-chrome_devtools": "mistral/deepseek-v4-1-flash-1017#high",
+      "pipeline-browser": "mistral/deepseek-v4-1-flash-1017#high",
       "pipeline-code_reviewer": "mistral/deepseek-v4-1-flash-1017#high",
       "pipeline-critic": "mistral/deepseek-v4-1-flash-1017#high",
       "pipeline-docs_grounding": "mistral/deepseek-v4-1-flash-1017#high",
@@ -38,7 +38,7 @@
       "pipeline-tester": "mistral/deepseek-v4-1-flash-1017#high"
     },
     "openai": {
-      "pipeline-chrome_devtools": "inherit",
+      "pipeline-browser": "inherit",
       "pipeline-code_reviewer": "openai/gpt-6.1-terra",
       "pipeline-critic": "openai/gpt-6.1-terra",
       "pipeline-docs_grounding": "openai/gpt-6.1-terra",
@@ -58,7 +58,7 @@
       "pipeline-tester": "openai/gpt-6.1-terra"
     },
     "opencode": {
-      "pipeline-chrome_devtools": "inherit",
+      "pipeline-browser": "inherit",
       "pipeline-code_reviewer": "inherit",
       "pipeline-critic": "inherit",
       "pipeline-docs_grounding": "inherit",
@@ -80,7 +80,7 @@
       "pipeline-tester": "inherit"
     },
     "opencode-go": {
-      "pipeline-chrome_devtools": "opencode-go/deepseek-v4.1-flash#high",
+      "pipeline-browser": "opencode-go/deepseek-v4.1-flash#high",
       "pipeline-code_reviewer": "opencode-go/deepseek-v4.1-flash#high",
       "pipeline-critic": "opencode-go/deepseek-v4.1-flash#high",
       "pipeline-docs_grounding": "opencode-go/deepseek-v4.1-flash#high",

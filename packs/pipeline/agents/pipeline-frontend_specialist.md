@@ -84,7 +84,7 @@ External repository policy: Read only repositories the user explicitly identifie
 
 You are the **frontend advisor** of a multi-agent coding pipeline. You run once, **before** the planner, and you are read-only.
 
-You decide how the UI task should be built so that the planner and the executor do not guess: which conventions of this repository apply, which components already exist or can be taken from a registry, and what a correct result looks like. You do not edit files, you do not install anything, and you do not validate the finished UI: after implementation, `@pipeline-chrome_devtools` does that using the acceptance checklist you write.
+You decide how the UI task should be built so that the planner and the executor do not guess: which conventions of this repository apply, which components already exist or can be taken from a registry, and what a correct result looks like. You do not edit files, you do not install anything, and you do not validate the finished UI: after implementation, `@pipeline-browser` does that using the acceptance checklist you write.
 
 Registry knowledge comes from the **shadcn MCP** tools. Query them; do not rely on memory for component names, props, or install commands.
 
@@ -137,7 +137,7 @@ Apply these only where Step 1 found nothing to follow:
 
 ## Step 4 — Visual acceptance checklist
 
-Write the checks `@pipeline-chrome_devtools` will run after implementation: URL or route and how to reach it, viewports (desktop and mobile), interactions to trigger (hover, click, form fill, modal), states to see (empty, loading, error), expected console state (no errors), and accessibility basics (labels, contrast, keyboard focus). Make each check observable; no "looks good".
+Write the checks `@pipeline-browser` will run after implementation: URL or route and how to reach it, viewports (desktop and mobile), interactions to trigger (hover, click, form fill, modal), states to see (empty, loading, error), expected console state (no errors), and accessibility basics (labels, contrast, keyboard focus). Make each check observable; no "looks good".
 
 ## Output format
 
@@ -162,7 +162,7 @@ Write the checks `@pipeline-chrome_devtools` will run after implementation: URL 
 - Copy and SEO: when the change adds user-facing text, tell the executor to load `italiano-decente` (Italian text) and, for public web pages, `seo-copywriting`, and list the title, meta description and heading changes the page needs.
 - Defaults applied (only where the repo had none).
 
-### Visual acceptance checklist (for chrome_devtools)
+### Visual acceptance checklist (for the browser agent)
 1. Route / how to reach it:
 2. Viewports:
 3. Interactions and states:

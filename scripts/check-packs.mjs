@@ -7,8 +7,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const FRONTMATTER_RE = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/
 const BUILTIN_AGENTS = new Set(["build", "plan", "general", "explore"])
 const EXTERNAL_MCP_SERVERS = new Set(["google-developer-knowledge"])
-// These are OpenCode or pack tool namespaces, not MCP servers.
-const NON_MCP_TOOL_PREFIXES = new Set(["opencode", "doc", "slide"])
+// These are OpenCode or pack tool namespaces, not MCP servers. `paseo_browser` is the
+// Paseo toolset injected by the host bridge when the session runs inside Paseo.
+const NON_MCP_TOOL_PREFIXES = new Set(["opencode", "doc", "slide", "paseo_browser"])
 
 const exists = (file) => fs.existsSync(file)
 const isFile = (file) => exists(file) && fs.statSync(file).isFile()

@@ -397,7 +397,7 @@ test("dev_serve: a child session resolves to the root owner; start, status and s
   const dir = mkRepo({ smoke: { start: `${node} server.js`, ready: { url: "http://127.0.0.1:${PORT}/", timeout_s: 15 }, checks: [] } })
   fs.writeFileSync(path.join(dir, "server.js"), 'require("http").createServer((q,r)=>{r.writeHead(200);r.end("tool-ok")}).listen(Number(process.env.PORT),"127.0.0.1")')
   const info = registerRoot(dir)
-  writeSession(info, { sessionId: "ses_child", rootId: "ses_root", agent: "x-pipeline-chrome_devtools", pid: process.pid, updatedAt: Date.now() })
+  writeSession(info, { sessionId: "ses_child", rootId: "ses_root", agent: "x-pipeline-browser", pid: process.pid, updatedAt: Date.now() })
   const child = ctx(dir, "ses_child")
   try {
     const started = await call("dev_serve", { action: "start", ttl_s: 60 }, child)

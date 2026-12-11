@@ -33,14 +33,17 @@ test("both Flow primaries can delegate to the visual reviewer", () => {
 
 test("screenshot tools stay out of Flow primary sessions without removing textual checks", () => {
   for (const [name, primary] of [["flow-build", build], ["flow-plan", plan]]) {
-    for (const tool of ["chrome-devtools_take_screenshot", "XcodeBuildMCP_screenshot"]) {
+    for (const tool of ["chrome-devtools_take_screenshot", "XcodeBuildMCP_screenshot", "paseo_browser_screenshot"]) {
       assert.equal(effect(primary, tool), "deny", `${name}: ${tool}`)
     }
   }
   assert.equal(effect(eye, "chrome-devtools_take_screenshot"), "allow")
+  assert.equal(effect(eye, "paseo_browser_screenshot"), "allow")
   assert.equal(effect(eye, "read", "artifacts/ios-settings.png"), "allow")
   assert.equal(effect(build, "chrome-devtools_take_snapshot"), "allow")
   assert.equal(effect(build, "chrome-devtools_list_console_messages"), "allow")
+  assert.equal(effect(build, "paseo_browser_snapshot"), "allow")
+  assert.equal(effect(build, "paseo_browser_logs"), "allow")
   assert.equal(effect(build, "XcodeBuildMCP_snapshot_ui"), "allow")
   assert.equal(effect(build, "XcodeBuildMCP_test_sim"), "allow")
 })
