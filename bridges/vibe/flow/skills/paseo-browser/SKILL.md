@@ -19,7 +19,7 @@ Never install or launch a third browser (Playwright, agent-browser, raw Chrome) 
 
 ## Naming
 
-Paseo's documentation calls the tools `browser_new_tab`, `browser_snapshot`, … In OpenCode the Paseo bridge registers them with a `paseo_` prefix, so the toolset you call is `paseo_browser_new_tab` and so on. In Claude Code inside Paseo they arrive as MCP tools named `mcp__paseo__browser_new_tab`. All three spellings name the same tool; this skill uses the OpenCode spelling. Error codes such as `browser_no_host` and results such as the `browserId` keep their plain names everywhere.
+Paseo's documentation calls the tools `browser_new_tab`, `browser_snapshot`, … In OpenCode the Paseo bridge registers them with a `paseo_` prefix, so the toolset you call is `paseo_browser_new_tab` and so on. In Claude Code inside Paseo they arrive as MCP tools named `mcp__paseo__browser_new_tab`; in Codex they arrive under that harness's MCP naming for the `paseo` server, and in Vibe as `mcp_paseo.browser_new_tab`. The prefix varies by harness, the `browser_*` suffix does not: match on the suffix. All spellings name the same tool; this skill uses the OpenCode spelling. Error codes such as `browser_no_host` and results such as the `browserId` keep their plain names everywhere.
 
 ## Paseo browser essentials
 

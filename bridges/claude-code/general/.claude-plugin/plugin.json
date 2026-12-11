@@ -1,0 +1,8 @@
+{
+  "name": "general",
+  "version": "1.0.0",
+  "description": "Pipeline agents bridged from OpenCode (general)",
+  "author": {
+    "name": "manage-agents"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "general",
+  "version": "1.0.0",
+  "description": "Codex workflows translated from an OpenCode pack (2 agents, 14 skills).",
+  "author": {
+    "name": "manage-agents"
+  }
+}
