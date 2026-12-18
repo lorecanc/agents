@@ -36,7 +36,8 @@ ammessa tra catalogo e motore.
   `commands/`, `skills/<id>/SKILL.md`, `plugins/<nome>/index.ts`, `tools/<pack>/`, `resources/<pack>/`,
   `opencode.json`, `AGENTS.md`). Sono l'unica fonte: niente viene generato dentro `packs/`.
   - Workflow: `flow`, `pipeline`, `docs`, `slides`, `wiki`.
-  - Pack autonomi: `general` e `repo-showcase`.
+  - Pack autonomi: `general`. `repo-showcase` ha le skill dei deck e delle guide e il tool `deck_export` (plugin
+    `deck-tools`, runner in `resources/repo-showcase/deck-export/`); richiede `dev-tools` e `toolkit`.
   - Pack condivisi, elencati nei `requires` di chi li usa: `common` (MCP `codebase-memory-mcp`, skill comuni),
     `code-review`, `dev-tools` (`dev_env`, `dev_verify`, `dev_smoke`,
     `dev_serve` e gli helper `_repo.js`, `_sessions.js`, `_run.js`, ...), `office-tools` (tool `doc_*` e `slide_*`
@@ -82,7 +83,7 @@ ammessa tra catalogo e motore.
 ## 4. Plugin OpenCode V2 e bridge
 
 - Un plugin è una directory `plugins/<nome>/index.ts` (o `index.js`) che esporta `Plugin.define` da
-  `@opencode/plugin`. I plugin che registrano tool (`dev-tools`, `pipeline-tools`, `doc-tools`, `slide-tools`, `flow-mode`
+  `@opencode/plugin`. I plugin che registrano tool (`dev-tools`, `pipeline-tools`, `doc-tools`, `slide-tools`, `deck-tools`, `flow-mode`
   con `flow_plan_enter` e `flow_plan_exit`) usano `ctx.tool.transform` con import statici; `pipeline-guard`,
   `flow-guard` e `flow-context` usano solo gli hook. I file singoli `plugins/*.js` di OpenCode V1 non sono supportati.
 - Un componente condiviso da più workflow non porta il prefisso di un workflow (`dev-tools`, non `pipeline-dev`). I

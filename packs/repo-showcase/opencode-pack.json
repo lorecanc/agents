@@ -1,6 +1,10 @@
 {
   "contract": "1.0",
   "name": "repo-showcase",
-  "version": "1.0.0",
-  "description": "Interactive guides and spatial presentation decks built around a web app's real screens and demo data"
+  "version": "1.1.0",
+  "description": "Interactive guides and spatial presentation decks built around a web app's real screens and demo data, with the deck_export tool (offline zip, PDF, MP4)",
+  "requires": {
+    "dev-tools": "^1.0.0",
+    "toolkit": "^1.0.0"
+  }
 }
