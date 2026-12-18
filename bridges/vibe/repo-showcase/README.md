@@ -31,8 +31,29 @@ Every agent follows the Vibe session's model by default: a tier model, a `modelM
 
 OpenCode tool names in prompts are rewritten where Vibe has an equivalent (`todowrite` → `todo`, `question` → `ask_user_question`, Task tool → `agents.spawn`, `read` → `read_file`, `write` → `write_file`). Prompts that rely on custom tools shipped by the pack start with a runtime note saying they are unavailable here and that the documented fallbacks apply.
 
+## OpenCode plugins and tools
+
+These OpenCode companions ship with the bridged packs but have no Vibe equivalent (Vibe loads skills, agents, hooks and MCP servers only: a plugin cannot register tools). Their prompts carry a runtime note naming the tools each agent calls. Replace a custom tool with a skill when the agents need that behavior:
+
+- Plugin: `plugins/deck-tools`
+- Plugin: `plugins/dev-tools`
+- Tool: `tools/dev-tools/dev_env.ts`
+- Tool: `tools/dev-tools/dev_serve.ts`
+- Tool: `tools/dev-tools/dev_smoke.ts`
+- Tool: `tools/dev-tools/dev_verify.ts`
+- Tool: `tools/repo-showcase/deck_export.ts`
+
+Tools registered at runtime by those plugins: `dev_env` (`plugins/dev-tools`), `dev_serve` (`plugins/dev-tools`), `dev_smoke` (`plugins/dev-tools`), `dev_verify` (`plugins/dev-tools`).
+
 ## Agents
 
 ## Translation warnings
 
 - [model-map] entry "opencode-go/deepseek-v4.1-flash" matches no source agent model
+- OpenCode plugin 'plugins/deck-tools' is not transpiled; see the README section 'OpenCode plugins and tools'
+- OpenCode plugin 'plugins/dev-tools' is not transpiled; see the README section 'OpenCode plugins and tools'
+- OpenCode tool 'tools/dev-tools/dev_env.ts' is not transpiled; see the README section 'OpenCode plugins and tools'
+- OpenCode tool 'tools/dev-tools/dev_serve.ts' is not transpiled; see the README section 'OpenCode plugins and tools'
+- OpenCode tool 'tools/dev-tools/dev_smoke.ts' is not transpiled; see the README section 'OpenCode plugins and tools'
+- OpenCode tool 'tools/dev-tools/dev_verify.ts' is not transpiled; see the README section 'OpenCode plugins and tools'
+- OpenCode tool 'tools/repo-showcase/deck_export.ts' is not transpiled; see the README section 'OpenCode plugins and tools'

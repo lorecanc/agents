@@ -40,6 +40,27 @@ Generated runtime layers:
 
 The bridge emits Claude family aliases (`sonnet`, `opus`, `haiku`, `fable`, `inherit`) unless a full `claude-*` model ID was pinned in `claude.modelMap`, a tier's `claude.model`, or a per-agent `claude.overrides` entry. Aliases resolve per connection mode: subscription OAuth via `/login` needs no extra configuration, while API key, Bedrock, and Vertex connections resolve aliases according to the provider configuration. `fable` requires Claude Code CLI v2.1.257 or newer.
 
+## OpenCode plugins and tools
+
+These OpenCode companions ship with the bridged packs but are not transpiled by the bridge:
+
+- Plugin: `plugins/deck-tools`
+- Plugin: `plugins/dev-tools`
+- Tool: `tools/dev-tools/dev_env.ts`
+- Tool: `tools/dev-tools/dev_serve.ts`
+- Tool: `tools/dev-tools/dev_smoke.ts`
+- Tool: `tools/dev-tools/dev_verify.ts`
+- Tool: `tools/repo-showcase/deck_export.ts`
+
+| OpenCode plugin hook | Claude Code equivalent |
+|---|---|
+| `tool.execute.before` | `PreToolUse` |
+| `tool.execute.after` | `PostToolUse` |
+| `session.idle` | `Stop` |
+| `permission.asked` | `PermissionRequest` |
+
+Custom OpenCode tools have no per-agent Claude Code equivalent; expose their behavior through a Claude Code MCP server if agents need it.
+
 ## Pipeline skills
 
 Invoke a generated skill with its plugin-scoped name:
@@ -50,8 +71,6 @@ Invoke a generated skill with its plugin-scoped name:
 ## Marketplace and registration
 
 This directory is a local marketplace named `repo-showcase-local` that publishes the `repo-showcase` plugin from `.`.
-
-The manager runs `claude plugin validate --strict` after each regeneration.
 
 Manual fallback:
 

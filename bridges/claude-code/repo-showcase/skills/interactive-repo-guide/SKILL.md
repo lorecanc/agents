@@ -52,23 +52,25 @@ Write this down before any layout:
 
 ## Phase 2: Kernel (build it, or import it from a deck)
 
-The guide needs five pieces. If the repo already has a `deck/` built with `spatial-repo-deck`, **import them through an alias** (`@deck` → `../deck/src`) and do not copy. Otherwise build them inside `guide/src/kernel/` to these contracts:
+The guide needs six pieces. If the repo already has a `deck/` built with `spatial-repo-deck`, **import them through an alias** (`@deck` → `../deck/src`) and do not copy: `engine/Stage16x9`, `engine/deckKeys`, `demo/origin`, `demo/keyForwarding`, `components/LiveScreenFrame`, `mocks/*`. Otherwise build them inside `guide/src/kernel/` to these contracts. The embedded app always runs in an **iframe** (`demo.html`, a second Vite entry of the guide): own viewport, CSS scope and portal root, and the host stylesheet cannot leak into the guide.
 
 - **Stage16x9**: a 1920×1080 element centred in the viewport, scaled by `min(w/1920, h/1080)`, with the background colour transitioning with the level.
-- **Demo API** (`installDemoApi`, `demoData`, `resetDemoApi`): before any host code can issue requests, replace the embedded app's actual transports with in-browser mocks. Inventory fetch, Axios/XHR, WebSocket, and other channels the host uses, including endpoints outside `/api/*`. Allow only explicitly mocked operations; reject unknown requests locally, log method and path without credentials or payloads, and never fall through to a real backend, even on the same origin. Back this up with a browser network policy such as `connect-src 'none'` when all mocks run in memory; keep form actions and app navigation inside the demo. Return JSON where the host client expects it, keep mutations in memory, and import host entity types so `tsc` catches drift.
-- **App shell** (`LiveAppShell`): the host's route tree inside a `MemoryRouter`, with the host's layout.
-- **Frame** (`LiveScreenFrame`): rounded window with a dark title bar (three dots, title, light/dark toggle), isolated providers (query client with retry off, router, tooltips), wheel propagation stopped, `overlay` slot above the app, remount keyed on the store locale. Route only allowlisted demo destinations through `MemoryRouter`. Block native link navigation, form submissions, downloads, popups and programmatic redirects from the embedded app, including to same-origin URLs. Handle supported form actions through mocks. Use `form-action 'none'` as a backstop for forms; `connect-src` alone does not control navigation. Keep the HUD's deliberate “open the app” link outside the embedded frame.
-- **Pointer** (`LiveGuide`): see Phase 4.
+- **Demo API** (`installDemoApi`, `demoData`, `resetDemoApi`): installed in the iframe entry (and in the guide window if it uses host code), before any host code can issue requests; replace the embedded app's actual transports with in-browser mocks. Inventory fetch, Axios/XHR, WebSocket, and other channels the host uses, including endpoints outside `/api/*`. Allow only explicitly mocked operations; reject unknown requests locally, log method and path without credentials or payloads, and never fall through to a real backend, even on the same origin. Back this up with a browser network policy such as `connect-src 'none'` when all mocks run in memory; keep form actions and app navigation inside the demo. Return JSON where the host client expects it, keep mutations in memory, and import host entity types so `tsc` catches drift.
+- **App shell** (`LiveAppShell`): the host's route tree inside a `MemoryRouter`, with the host's layout, rendered by the iframe entry.
+- **Demo entry** (`demo/main.tsx`, `DemoScreen`): isolated providers (query client with retry off, router, tooltips), wheel propagation stopped, remount keyed on the store locale. Route only allowlisted demo destinations through `MemoryRouter`. Block native link navigation, form submissions, downloads, popups and programmatic redirects from the embedded app, including to same-origin URLs. Handle supported form actions through mocks. Use `form-action 'none'` as a backstop for forms; `connect-src` alone does not control navigation. Takes the first route and language from the query string, then follows messages from the parent.
+- **Frame** (`LiveScreenFrame`): rounded window with a dark title bar (three dots, title, light/dark toggle) above the scaled iframe (fixed logical width, whole-iframe `transform: scale`, relative `src`; see `spatial-repo-deck`, "Live screens in an iframe"). Typed messages with guards: iframe → guide `ready`, `key`; guide → iframe `state` (language, dark, current step to play) and `command`. Check senders with `origin.ts` (`messageTargetOrigin`, `isTrustedMessage`), so the guide also works from a file. Navigation keys pressed inside the iframe are forwarded to the guide and re-dispatched on its window (`createKeyForwarder`, `shouldLeaveKeyToWidget`). Keep the HUD's deliberate “open the app” link outside the embedded frame.
+- **Pointer** (`LiveGuide`): runs inside the iframe document, next to the elements it finds; see Phase 4.
 
-Plus `SubStepTabs` (vertical pill buttons), `StationHeader` (compact title) and the HUD pieces if you build them yourself.
+Plus `SubStepTabs` (vertical pill buttons), `StationHeader` (compact title) and the HUD pieces if you build them yourself. Keep every piece of the HUD `position: fixed` on its own: a full-screen wrapper makes the browser's element picker stop on an invisible box instead of the content.
 
 ## Phase 3: Architecture and layout
 
 ```text
 guide/
-├── package.json  tsconfig.json  vite.config.ts  index.html  .gitignore
+├── package.json  tsconfig.json  vite.config.ts  index.html  demo.html  .gitignore
 └── src/
-    ├── main.tsx            # install Demo API, hydrate stores, AWAIT locale from the hash, then render
+    ├── main.tsx            # AWAIT locale from the hash, then render (the Demo API runs in the iframe entry)
+    ├── demo/               # iframe entry: main.tsx, GuideScreen (providers, MemoryRouter, pointer), protocol.ts
     ├── App.tsx             # Stage16x9 + HUD + index + keyboard; stage tint per level
     ├── guide.css           # host css + @source (host AND kernel/deck) + containment + hide dev-only nav
     ├── hashRoute.ts        # #/<section>/<step>?lang=  and  #/help/<screenId>?lang=
@@ -78,7 +80,7 @@ guide/
     └── __tests__/
 ```
 
-- **Vite**: `base: "/<hosting-path>/"`, host aliases and `dedupe` as the host needs, `fs.allow` for every source root, its own port. Copy the host or deck dependency versions exactly. In Tailwind v4 add `@source` for the host **and** the kernel/deck sources, or classes used only there are not generated and the stage collapses.
+- **Vite**: `base: "/<hosting-path>/"`, both HTML entries (`index.html`, `demo.html`) in `build.rollupOptions.input`, host aliases and `dedupe` as the host needs, `fs.allow` for every source root, its own port. Copy the host or deck dependency versions exactly. In Tailwind v4 add `@source` for the host **and** the kernel/deck sources, or classes used only there are not generated and the stage collapses.
 - **Hash routing**: no server rule needed on a static bucket. `#/help/<id>` resolves to the first step of the section that claims the id; unknown ids go to step 0; out-of-range steps clamp. `?lang=` is applied to the store before the first render and kept in the hash.
 
 **Layout of a section (`GuideStation`)** on the stage: left column 400 px, live frame filling the rest.
@@ -104,16 +106,18 @@ Title (compact)
 **Finders.** Prefer `data-testid`, `data-slot`, then structure (`thead`, `tbody tr`, first `input` of `main`), then text. Rules:
 - Match by **regex covering every language and number format**, never by a literal value or one language.
 - Match the deepest element for text, not a container that contains it.
-- Do not click controls that open a portal (pickers, selects): they render outside the scaled stage. Click a neutral part of the row.
+- Do not click controls that open a portal (pickers, selects): the portal content is outside the ring, the dim and the caption. Click a neutral part of the row.
 - **Verify every step in every supported locale**: a selector that works in one locale may fail in another.
 
-**Pointer behaviour.** One pointer at a time: short delay, the ring glides to the element, the caption fades in, then the action (`type` through the native value setter plus a bubbling `input` event; `click`), re-measure, hold, next. Missing element: retry briefly, then skip. Measure with `getBoundingClientRect` relative to the frame root, divided by `rootRect.width / root.offsetWidth`. Captions sit in empty areas. Every pointer in a multi-pointer step has **its own short caption**; single-pointer steps may reuse the title.
+**Where it runs.** The pointer (ring, dim layer, caption, finders) is rendered **inside the iframe**, in the same document as the elements it measures. The guide window sends the step to play and the language (`state`), and a replay counter so the same step can restart; the iframe reports nothing back except keys. Use the iframe's own React root for it.
+
+**Pointer behaviour.** One pointer at a time: short delay, the ring glides to the element, the caption fades in, then the action (`type` through the native value setter plus a bubbling `input` event; `click`), re-measure, hold, next. Missing element: retry briefly, then skip. Measure with `getBoundingClientRect` relative to the guide root inside the iframe; the iframe's scale is applied outside it, so no scale correction is needed. Captions sit in empty areas. Every pointer in a multi-pointer step has **its own short caption**; single-pointer steps may reuse the title.
 
 **Dim.** A separate layer with a very large box-shadow follows the ring geometry. It fades in over about 1.1 s, out in 0.5 s, stays on between two pointers of the same step (the hole glides, it does not switch off and on), is `pointer-events: none` so the app stays clickable, and respects reduced motion. Never put the shade in the ring's own shadow: it shows at full strength with the ring and reads as a flash.
 
 **Clean start per step.** Use an in-memory storage adapter for the embedded app, or guide-specific keys when persistence is needed. Reset only demo state and `resetDemoApi()` before mounting a new frame keyed by section, step, replay and language. Never read, write or clear the host app's draft or session keys. If the host's persistence cannot be redirected, keep the guide on a dedicated origin without access to the host's credentials or storage; do not ship it on the host origin.
 
-**Keyboard.** `←/→`, `PageUp/Down`, `Home/End`, `O` index, `F` fullscreen, `Esc` closes the index; ignore events from inputs, dialogs and the embedded app. Focus the index search on the **next animation frame**, or the `o` that opened it is typed into the box.
+**Keyboard.** `←/→`, `PageUp/Down`, `Home/End`, `O` index, `F` fullscreen, `Esc` closes the index; ignore events from inputs and dialogs. Keys pressed in the embedded app arrive as forwarded `key` messages through `shouldLeaveKeyToWidget`, so inputs and open menus inside the app keep their keys, and tabs and buttons do not swallow the arrows; close open overlays in the iframe on every step change (`dismissOverlays`). Focus the index search on the **next animation frame**, or the `o` that opened it is typed into the box.
 
 ## Phase 5: Content rules
 
@@ -126,7 +130,7 @@ Title (compact)
 ## Phase 6: App and pipeline integration
 
 1. **Help button.** Replace the dialog with `<a href="{GUIDE_URL ?? '/guide/'}#/help/<id>?lang=<code>" target="_blank" rel="noopener noreferrer">`. Keep the id resolver and the accessible name and tooltip (title only). Drop the old help copy only after the guide covers every id, replace its tests with: URL per id and language, `target`/`rel`, and following the UI state that selects the id. Type the env variable in the env declarations.
-2. **Hosting.** For same-origin hosting, build the guide and copy its `dist` into the frontend `dist/<path>/` before the existing upload. If the guide needs a dedicated origin for storage isolation, use independent access control and point `GUIDE_URL` there. Require the network and storage isolation checks to pass in the chosen hosting setup before publishing. CI installs dependencies of every project it imports from. Everything the build needs (`guide/`, and `deck/` if imported) **must be tracked in git** or CI fails. Document the path and the env variable in the deployment doc.
+2. **Hosting.** The build has two HTML entries; keep `demo.html` and its assets next to `index.html` and request it with a relative URL, so the guide works under the hosting path. For same-origin hosting, build the guide and copy its `dist` into the frontend `dist/<path>/` before the existing upload. If the guide needs a dedicated origin for storage isolation, use independent access control and point `GUIDE_URL` there. Require the network and storage isolation checks to pass in the chosen hosting setup before publishing. CI installs dependencies of every project it imports from. Everything the build needs (`guide/`, and `deck/` if imported) **must be tracked in git** or CI fails. Document the path and the env variable in the deployment doc.
 3. **Ports.** `vite preview` serves `dist/` under the `base`: open `http://host:port/<base>/`. Pass npm arguments with `--` (`npm run preview -- --port 4174`). Kill stale servers before screenshotting.
 
 ## Phase 7: Verification
@@ -136,7 +140,8 @@ Title (compact)
 3. **Resolve every pointer for real.** In Chrome loop over every step in **every language**, wait about 3.5 s, assert the ring exists with non-zero size. A miss means a broken finder, state leak or late render: fix the finder, not the timeout.
 4. Visual QA in the browser (use `flow-visual-loop` if available): title and card centred, icon sober, shade fades gently, caption never covers what changes, level tint and badge right, index and search work, no console errors, no unhandled `/api/*`. State plainly that phones are poorly served by a scaled stage.
 5. In a browser test of the built guide, point the app at a test backend and make an unmapped read and write through each host transport. Assert they fail locally and the backend receives neither. Include an endpoint outside `/api/*`. Seed a sentinel host draft, then open the guide, change steps and replay one: the demo restarts from sample data and the host draft stays untouched.
-6. Verify that an allowlisted demo link changes only the memory route. With the built guide served alongside a test backend, exercise an embedded link, form submission, popup, and programmatic redirect to an unmocked same-origin destination outside `/api/*` (for example, `/sample-export`). Assert that the page stays in the guide, no popup opens, and the backend receives no request.
+6. Open a dialog or a tab in the embedded app, then press the arrow keys: the guide must advance and the dialog must close. Send a message from another window or origin to the iframe and to the guide: both ignore it.
+7. Verify that an allowlisted demo link changes only the memory route. With the built guide served alongside a test backend, exercise an embedded link, form submission, popup, and programmatic redirect to an unmocked same-origin destination outside `/api/*` (for example, `/sample-export`). Assert that the page stays in the guide, no popup opens, and the backend receives no request. The network checks of step 5 apply to the iframe window too.
 
 ## Anti-patterns
 
@@ -148,3 +153,5 @@ Title (compact)
 - Carrying help copy over unchecked.
 - Loud decoration on the info card (filled badges, side bars).
 - Forgetting `base`, the `@source` for imported sources, or git tracking for CI.
+- A pointer drawn in the guide window over the iframe (it cannot follow the app's layout and scroll), or a full-screen HUD wrapper.
+- The embedded app in the guide's own document instead of an iframe; `postMessage` without the `file:`-safe origin helpers when the guide must open from disk.
